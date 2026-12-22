@@ -60,6 +60,7 @@ from .services.logo_service import LogoService
 from .services.renderer import Renderer
 from .services.subscription_page_service import SubscriptionPageService
 from .services.subscription_service import SubscriptionService
+from .services.video_download import VideoDownloadService
 from .tools.bgm_daily import BgmDailyTool
 from .tools.bgm_subject import BgmAdvancedSubjectSearchTool, BgmRecommendHotSubjectsTool
 from .tools.bili_hot_video import BiliSearchHotVideosTool
@@ -111,6 +112,7 @@ class Main(Star):
                 sessdata=self.cfg.get("sessdata"), proxy=self.proxy
             )
 
+        self.video_download = VideoDownloadService(self.cfg)
         self.credential_lifecycle = CredentialLifecycle(
             client_supplier=lambda: self.bili_client,
             credential_saver=self.data_manager.set_credential,
@@ -701,13 +703,14 @@ class Main(Star):
         )
         if img_path:
             await event.send(MessageChain().file_image(img_path))
-            return
+        else:
+            msg = "渲染图片失败了 (´;ω;`)"
+            text = "\n".join(filter(None, payload.text.split("<br>")))
+            await event.send(
+                MessageChain().message(msg).message(text).url_image(info["pic"])
+            )
 
-        msg = "渲染图片失败了 (´;ω;`)"
-        text = "\n".join(filter(None, payload.text.split("<br>")))
-        await event.send(
-            MessageChain().message(msg).message(text).url_image(info["pic"])
-        )
+        await self.video_download.send_if_allowed(event, self.bili_client, bvid, info)
 
     @regex(BV)
     async def get_video_info(self, event: AstrMessageEvent):

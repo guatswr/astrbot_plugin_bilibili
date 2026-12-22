@@ -56,6 +56,22 @@
       "description": "Parse Bilibili Video Links",
       "hint": "When enabled, automatically detect BV numbers and b23.tv short links in messages and reply with video detail cards."
     },
+    "enable_video_download": {
+      "description": "Send videos in groups",
+      "hint": "Send the video after its card. Requires FFmpeg in the AstrBot environment."
+    },
+    "video_quality": {
+      "description": "Maximum video quality",
+      "hint": "Use the selected quality or the next lower available quality."
+    },
+    "video_max_duration": {
+      "description": "Maximum duration (seconds)",
+      "hint": "Longer videos are skipped. Set to 0 to disable downloads."
+    },
+    "video_max_size_mb": {
+      "description": "Maximum size (MB)",
+      "hint": "Applies to combined track downloads and the final MP4."
+    },
     "dynamic_limit": {
       "description": "Max Dynamics Per Push",
       "hint": "Maximum number of dynamics pushed per uploader per polling cycle, to avoid flooding."

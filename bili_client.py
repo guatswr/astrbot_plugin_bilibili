@@ -133,6 +133,11 @@ class BiliClient:
             logger.error(f"获取视频信息失败 (BVID: {bvid}): {e}")
             return None
 
+    async def get_video_streams(self, bvid: str, cid: int) -> dict[str, Any]:
+        self._apply_proxy()
+        item = video.Video(bvid=bvid, credential=self.credential)
+        return await item.get_download_url(cid=cid)
+
     async def get_hot_videos(
         self, pn: int = 1, ps: int = 20
     ) -> Optional[Dict[str, Any]]:

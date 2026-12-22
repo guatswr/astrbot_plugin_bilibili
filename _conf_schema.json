@@ -74,6 +74,36 @@
         "hint": "是否解析B站视频链接",
         "default": true
     },
+    "enable_video_download": {
+        "description": "群聊自动下载视频",
+        "hint": "开启后先发卡片，再发送视频。运行 AstrBot 的环境需要安装 FFmpeg。",
+        "type": "bool",
+        "default": false
+    },
+    "video_quality": {
+        "description": "下载画质上限",
+        "hint": "优先选择指定画质，不可用时向下选择。",
+        "type": "string",
+        "default": "720P",
+        "options": [
+            "360P",
+            "480P",
+            "720P",
+            "1080P"
+        ]
+    },
+    "video_max_duration": {
+        "description": "视频时长上限（秒）",
+        "hint": "超过此时长只发卡片。600 秒为 10 分钟，设置为 0 停止下载。",
+        "type": "int",
+        "default": 600
+    },
+    "video_max_size_mb": {
+        "description": "视频大小上限（MB）",
+        "hint": "音视频下载总量和合并后的文件均不能超过此值。",
+        "type": "int",
+        "default": 100
+    },
     "dynamic_limit": {
         "description": "dynamic_limit",
         "type": "int",

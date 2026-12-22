@@ -28,6 +28,21 @@ plugin i https://github.com/Soulter/astrbot_plugin_bilibili
 
 ## ⚙️ 配置
 
+### 群聊自动下载视频
+
+在运行 AstrBot 的环境中安装 FFmpeg，确保可以执行 `ffmpeg -version`。使用 Docker 时需要在容器内安装。打开 WebUI 的插件配置，启用「群聊自动下载视频」并保存。保留对应的 BV 链接解析或 QQ 小程序解析开关。
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| 群聊自动下载视频（`enable_video_download`） | 关闭 | 群聊先发原有卡片（支持 ATRI），再发 MP4。私聊和订阅推送不触发下载 |
+| 下载画质上限（`video_quality`） | 720P | 可选 360P、480P、720P、1080P，按登录权限和可用 AVC 视频流向下选择 |
+| 视频时长上限（`video_max_duration`） | 600 秒 | 超过即跳过，等于上限时允许下载。只想下载 3 分钟以内的视频可填 180 |
+| 视频大小上限（`video_max_size_mb`） | 100 MB | 下载的音视频总量和最终 MP4 均受限制，按 1 MB = 1024² 字节计算 |
+
+多分 P 视频按稿件总时长判断，仅发送第一 P。没有兼容的音视频流、超限或下载失败时保留卡片。发送结束后自动清理临时文件。群聊适配器需要支持发送本地视频，跨容器部署时请确保适配器可以访问文件。
+
+### 登录配置
+
 插件至少需要配置 `sessdata` 才能正常获取 Bilibili 数据。
 以下是两种配置方式：
 1. 参考 [此指南](https://nemo2011.github.io/bilibili-api/#/get-credential) 获取你的 `sessdata`。

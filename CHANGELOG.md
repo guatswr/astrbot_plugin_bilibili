@@ -1,3 +1,6 @@
+# v1.7.3
+- 新增群聊自动下载并发送视频，默认关闭。支持设置画质、时长和大小上限，保留 ATRI 卡片。启用时需要 FFmpeg。
+
 # v1.7.2
 - 修复自定义头像功能导致直播开播/下播推送报 `NameError` 的问题。[issue#114](https://github.com/Soulter/astrbot_plugin_bilibili/issues/114)
 

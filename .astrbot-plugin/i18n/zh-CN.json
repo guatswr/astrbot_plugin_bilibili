@@ -56,6 +56,22 @@
       "description": "解析 B 站视频链接",
       "hint": "启用后自动解析消息中的 BV 号和 b23.tv 短链接，回复视频详情卡片。"
     },
+    "enable_video_download": {
+      "description": "群聊自动下载视频",
+      "hint": "开启后先发卡片，再发送视频。运行 AstrBot 的环境需要安装 FFmpeg。"
+    },
+    "video_quality": {
+      "description": "下载画质上限",
+      "hint": "优先选择指定画质，不可用时向下选择。"
+    },
+    "video_max_duration": {
+      "description": "视频时长上限（秒）",
+      "hint": "超过此时长只发卡片。600 秒为 10 分钟，设置为 0 停止下载。"
+    },
+    "video_max_size_mb": {
+      "description": "视频大小上限（MB）",
+      "hint": "音视频下载总量和合并后的文件均不能超过此值。"
+    },
     "dynamic_limit": {
       "description": "单次推送上限",
       "hint": "每个UP主每次轮询最大推送动态条数，避免一次性推送过多消息。"
