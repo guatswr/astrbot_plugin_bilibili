@@ -76,6 +76,14 @@
       "description": "Maximum duration (seconds)",
       "hint": "Longer videos are skipped. Set to 0 to disable downloads."
     },
+    "video_transport": {
+      "description": "QQ video transport",
+      "hint": "Auto prefers AstrBot callbacks, then bounded Base64. Local files require shared storage."
+    },
+    "video_base64_max_mb": {
+      "description": "Base64 limit (MiB)",
+      "hint": "Original MP4 size before encoding, 0–32 MiB. Set to 0 to disable."
+    },
     "video_smart_send": {
       "description": "Smart sending",
       "hint": "Retry lower qualities down to 360P when oversized. Disable to skip oversized videos immediately. The duration limit always applies."

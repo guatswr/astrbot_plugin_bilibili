@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, skipUnless
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+from aiocqhttp.exceptions import ActionFailed
 from astrbot.api.event import MessageChain
 from astrbot.api.message_components import Image, Nodes, Video
 
@@ -41,9 +42,9 @@ class VideoTests(IsolatedAsyncioTestCase):
         dash = tracks()
         for quality, expected in zip(("360P", "480P", "720P", "1080P"), (16, 32, 64, 80)):
             videos, audio = media.select_tracks(dash, quality)
-            self.assertEqual((videos[0], audio), (str(expected), "sound"))
+            self.assertEqual((videos[0][1], audio), (str(expected), "sound"))
         dash["video"][2]["codecs"] = "hev1"
-        self.assertEqual(media.select_tracks(dash, "720P"), (["32", "16"], "sound"))
+        self.assertEqual(media.select_tracks(dash, "720P"), ([(32, "32"), (16, "16")], "sound"))
 
     async def test_smart_send_reuses_audio_and_retries_until_exact_limit(self) -> None:
         self.config["video_max_size_mb"] = 1
@@ -170,7 +171,7 @@ class VideoTests(IsolatedAsyncioTestCase):
         self.client.get_hot_comments = AsyncMock(return_value=["first", "second"])
         messages = []
 
-        async def download(client, bvid, info, directory):
+        async def download(client, bvid, info, directory, trace):
             path = directory / "video.mp4"
             path.write_bytes(b"video")
             return Video.fromFileSystem(str(path))
@@ -217,7 +218,7 @@ class VideoTests(IsolatedAsyncioTestCase):
 
     async def test_forward_rejection_sends_card_and_comments_separately(self) -> None:
         self.event.get_platform_name.return_value = "aiocqhttp"
-        self.event.send.side_effect = [RuntimeError("rejected"), None, None]
+        self.event.send.side_effect = [ActionFailed({"retcode": 100}), None, None]
         self.client.get_hot_comments = AsyncMock(return_value=["top"])
         self.info.update(duration=31, aid=42)
         card = MessageChain().message("card")

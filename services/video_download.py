@@ -5,19 +5,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, AsyncIterator
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import aiohttp
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, MessageChain
-from astrbot.api.message_components import Node, Nodes, Plain, Video
+from astrbot.api.message_components import Video
 
 from ..bili_client import BiliClient
+from .video_delivery import deliver_qq
 
 
 QUALITY_IDS = {"360P": 16, "480P": 32, "720P": 64, "1080P": 80}
 
 
-def select_tracks(dash: dict[str, Any], quality: str) -> tuple[list[str], str]:
+def select_tracks(dash: dict[str, Any], quality: str) -> tuple[list[tuple[int, str]], str]:
     """Return one AVC URL per available quality, highest first, and shared AAC."""
     maximum = QUALITY_IDS[quality]
     videos = [
@@ -35,7 +37,7 @@ def select_tracks(dash: dict[str, Any], quality: str) -> tuple[list[str], str]:
     for track in sorted(videos, key=lambda t: t.get("bandwidth", 0)):
         by_quality[track["id"]] = track.get("baseUrl") or track["base_url"]
     audio = max(audios, key=lambda t: t.get("bandwidth", 0))
-    urls = [by_quality[q] for q in sorted(by_quality, reverse=True)]
+    urls = [(q, by_quality[q]) for q in sorted(by_quality, reverse=True)]
     return urls, audio.get("baseUrl") or audio["base_url"]
 
 
@@ -82,15 +84,6 @@ async def mux_tracks(ffmpeg: str, directory: Path) -> Path:
     return output
 
 
-class _VideoNode(Node):
-    """Use AstrBot's async video serializer for OneBot file callbacks."""
-
-    async def to_dict(self) -> dict[str, Any]:
-        node = await super().to_dict()
-        node["data"]["content"] = [await self.content[0].to_dict()]
-        return node
-
-
 class VideoDownloadService:
     def __init__(self, config: AstrBotConfig) -> None:
         self.config = config
@@ -125,39 +118,27 @@ class VideoDownloadService:
         if not self.config.get("enable_video_download", False) or not event.get_group_id():
             return
 
-        async with self.slots, self._temporary_video(client, bvid, info) as video:
-            comments = []
-            if forward:
-                comments = await self._comments(client, info)
-                author = str(event.get_self_id())
-                nodes = [Node(name="Bilibili", uin=author, content=card.chain)]
-                if video:
-                    nodes.append(_VideoNode(name="视频", uin=author, content=[video]))
-                for text in comments:
-                    nodes.append(Node(name="热门评论", uin=author, content=[Plain(text)]))
-                try:
-                    await event.send(MessageChain(chain=[Nodes(nodes)]))
-                    return
-                except Exception as exc:
-                    logger.warning(f"合并转发失败，改为分开发送 ({type(exc).__name__})")
-                    await event.send(card)
-            if video:
+        trace = uuid4().hex[:10]
+        async with self.slots, self._temporary_video(client, bvid, info, trace) as video:
+            if event.get_platform_name() == "aiocqhttp":
+                comments = await self._comments(client, info) if forward else []
+                await deliver_qq(event, self.config, card, video, comments, forward, trace)
+            elif video:
                 try:
                     await event.send(MessageChain(chain=[video]))
                 except Exception as exc:
-                    logger.warning(f"发送视频失败 ({type(exc).__name__})")
-            if comments:
-                await event.send(MessageChain().message("热门评论\n" + "\n\n".join(comments)))
+                    logger.warning(f"[{trace}] 发送视频失败 ({type(exc).__name__})")
+        logger.debug(f"[{trace}] 视频临时目录已清理")
 
     @asynccontextmanager
     async def _temporary_video(
-        self, client: BiliClient, bvid: str, info: dict[str, Any],
+        self, client: BiliClient, bvid: str, info: dict[str, Any], trace: str,
     ) -> AsyncIterator[Video | None]:
         with ExitStack() as stack:
             video = None
             try:
                 directory = stack.enter_context(TemporaryDirectory(prefix="astrbot-bili-"))
-                video = await self._download(client, bvid, info, Path(directory))
+                video = await self._download(client, bvid, info, Path(directory), trace)
             except OverflowError:
                 logger.info("视频大小超限，跳过视频")
             except Exception as exc:
@@ -166,7 +147,7 @@ class VideoDownloadService:
             yield video
 
     async def _download(
-        self, client: BiliClient, bvid: str, info: dict[str, Any], directory: Path,
+        self, client: BiliClient, bvid: str, info: dict[str, Any], directory: Path, trace: str,
     ) -> Video | None:
         duration = int(info["duration"])
         limit = int(self.config.get("video_max_duration", 600))
@@ -199,7 +180,9 @@ class VideoDownloadService:
             )
             if remaining <= 0:
                 raise OverflowError
-            for video in videos:
+            for quality_id, video in videos:
+                label = next(k for k, v in QUALITY_IDS.items() if v == quality_id)
+                logger.info(f"[{trace}] 尝试下载 {label}")
                 try:
                     await download_track(
                         session, video, directory / "video.m4s", remaining, client.proxy
@@ -211,6 +194,7 @@ class VideoDownloadService:
                 if size == 0:
                     raise RuntimeError("Empty MP4")
                 if size <= budget:
+                    logger.info(f"[{trace}] MP4 合并成功 {label} bytes={size}")
                     return Video.fromFileSystem(str(output))
                 # FFmpeg must not encounter an existing output on the next attempt.
                 output.unlink()

@@ -110,6 +110,24 @@
         "type": "int",
         "default": 600
     },
+    "video_transport": {
+        "description": "QQ 视频传输方式",
+        "hint": "auto 优先使用 AstrBot 媒体回调。无回调时小视频用 Base64，大视频用本地路径。local 要求共享目录，callback 要求配置回调地址。",
+        "type": "string",
+        "options": [
+            "auto",
+            "callback",
+            "local",
+            "base64"
+        ],
+        "default": "auto"
+    },
+    "video_base64_max_mb": {
+        "description": "Base64 视频上限（MiB）",
+        "hint": "按编码前的 MP4 大小判断。0 禁用，最高 32 MiB。大视频建议使用回调。",
+        "type": "int",
+        "default": 8
+    },
     "video_smart_send": {
         "description": "智能发送",
         "type": "bool",

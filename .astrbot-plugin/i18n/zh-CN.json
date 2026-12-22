@@ -76,6 +76,14 @@
       "description": "视频时长上限（秒）",
       "hint": "超过此时长只发卡片。600 秒为 10 分钟，设置为 0 停止下载。"
     },
+    "video_transport": {
+      "description": "QQ 视频传输方式",
+      "hint": "auto 优先使用 AstrBot 媒体回调。无回调时小视频用 Base64，大视频用本地路径。local 要求共享目录，callback 要求配置回调地址。"
+    },
+    "video_base64_max_mb": {
+      "description": "Base64 视频上限（MiB）",
+      "hint": "按编码前的 MP4 大小判断。0 禁用，最高 32 MiB。大视频建议使用回调。"
+    },
     "video_smart_send": {
       "description": "智能发送",
       "hint": "视频大小超限时逐档降低画质，最低尝试 360P。关闭后超限直接跳过视频。时长限制始终生效。"
