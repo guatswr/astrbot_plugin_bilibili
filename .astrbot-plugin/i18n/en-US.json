@@ -76,9 +76,13 @@
       "description": "Maximum duration (seconds)",
       "hint": "Longer videos are skipped. Set to 0 to disable downloads."
     },
+    "video_smart_send": {
+      "description": "Smart sending",
+      "hint": "Retry lower qualities down to 360P when oversized. Disable to skip oversized videos immediately. The duration limit always applies."
+    },
     "video_max_size_mb": {
       "description": "Maximum size (MB)",
-      "hint": "Applies to combined track downloads and the final MP4."
+      "hint": "Applies to combined tracks per attempt and the final MP4. Retries may use more data overall."
     },
     "dynamic_limit": {
       "description": "Max Dynamics Per Push",

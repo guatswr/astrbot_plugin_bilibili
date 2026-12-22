@@ -17,8 +17,8 @@ from ..bili_client import BiliClient
 QUALITY_IDS = {"360P": 16, "480P": 32, "720P": 64, "1080P": 80}
 
 
-def select_tracks(dash: dict[str, Any], quality: str) -> tuple[str, str]:
-    """Choose AVC and AAC tracks compatible with typical chat clients."""
+def select_tracks(dash: dict[str, Any], quality: str) -> tuple[list[str], str]:
+    """Return one AVC URL per available quality, highest first, and shared AAC."""
     maximum = QUALITY_IDS[quality]
     videos = [
         track for track in dash["video"]
@@ -29,10 +29,14 @@ def select_tracks(dash: dict[str, Any], quality: str) -> tuple[str, str]:
         track for track in dash["audio"]
         if track.get("codecs", "").startswith("mp4a")
     ]
-    video = max(videos, key=lambda t: (t["id"], t.get("bandwidth", 0)))
+    if not videos:
+        raise ValueError("No compatible video track")
+    by_quality = {}
+    for track in sorted(videos, key=lambda t: t.get("bandwidth", 0)):
+        by_quality[track["id"]] = track.get("baseUrl") or track["base_url"]
     audio = max(audios, key=lambda t: t.get("bandwidth", 0))
-    return (video.get("baseUrl") or video["base_url"],
-            audio.get("baseUrl") or audio["base_url"])
+    urls = [by_quality[q] for q in sorted(by_quality, reverse=True)]
+    return urls, audio.get("baseUrl") or audio["base_url"]
 
 
 async def download_track(
@@ -180,7 +184,9 @@ class VideoDownloadService:
         if streams.get("timelength", 0) > limit * 1000:
             return
         quality = self.config.get("video_quality", "720P")
-        video, audio = select_tracks(streams["dash"], quality)
+        videos, audio = select_tracks(streams["dash"], quality)
+        if not self.config.get("video_smart_send", True):
+            videos = videos[:1]
         headers = {
             "Referer": f"https://www.bilibili.com/video/{bvid}",
             "User-Agent": "Mozilla/5.0",
@@ -189,12 +195,23 @@ class VideoDownloadService:
             headers=headers, timeout=aiohttp.ClientTimeout(total=180, sock_read=30)
         ) as session:
             remaining = await download_track(
-                session, video, directory / "video.m4s", budget, client.proxy
+                session, audio, directory / "audio.m4s", budget, client.proxy
             )
-            await download_track(
-                session, audio, directory / "audio.m4s", remaining, client.proxy
-            )
-        output = await mux_tracks(ffmpeg, directory)
-        if not 0 < output.stat().st_size <= budget:
-            raise OverflowError
-        return Video.fromFileSystem(str(output))
+            if remaining <= 0:
+                raise OverflowError
+            for video in videos:
+                try:
+                    await download_track(
+                        session, video, directory / "video.m4s", remaining, client.proxy
+                    )
+                except OverflowError:
+                    continue
+                output = await mux_tracks(ffmpeg, directory)
+                size = output.stat().st_size
+                if size == 0:
+                    raise RuntimeError("Empty MP4")
+                if size <= budget:
+                    return Video.fromFileSystem(str(output))
+                # FFmpeg must not encounter an existing output on the next attempt.
+                output.unlink()
+        raise OverflowError

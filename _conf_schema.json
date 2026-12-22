@@ -110,9 +110,15 @@
         "type": "int",
         "default": 600
     },
+    "video_smart_send": {
+        "description": "智能发送",
+        "type": "bool",
+        "hint": "视频大小超限时逐档降低画质，最低尝试 360P。关闭后超限直接跳过视频。时长限制始终生效。",
+        "default": true
+    },
     "video_max_size_mb": {
         "description": "视频大小上限（MB）",
-        "hint": "音视频下载总量和合并后的文件均不能超过此值。",
+        "hint": "每档音视频合计大小和最终 MP4 均不能超过此值。重试时累计流量可能更高。",
         "type": "int",
         "default": 100
     },

@@ -1,6 +1,6 @@
 # astrbot_plugin_bilibili
 
-当前版本 **v1.7.5**，支持 ATRI 卡片、群聊视频下载和 QQ 群热评合并转发。详见[更新日志](CHANGELOG.md)。
+当前版本 **v1.7.6**，支持 ATRI 卡片、群聊视频下载和 QQ 群热评合并转发。详见[更新日志](CHANGELOG.md)。
 
 这是一个为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 设计的多功能 Bilibili 插件。
 
@@ -41,7 +41,8 @@ plugin i https://github.com/guatswr/astrbot_plugin_bilibili
 | 合并转发热评条数（`video_hot_comment_count`） | 3 | 取 0～10 条一级评论，按点赞数降序排列。填 0 不获取评论 |
 | 下载画质上限（`video_quality`） | 720P | 可选 360P、480P、720P、1080P，按登录权限和可用 AVC 视频流向下选择 |
 | 视频时长上限（`video_max_duration`） | 600 秒 | 超过即跳过，等于上限时允许下载。只想下载 3 分钟以内的视频可填 180 |
-| 视频大小上限（`video_max_size_mb`） | 100 MB | 下载的音视频总量和最终 MP4 均受限制，按 1 MB = 1024² 字节计算 |
+| 智能发送（`video_smart_send`） | 开启 | 720P 超限时按顺序尝试可用的 480P、360P，首个符合限制的版本只发送一次。关闭后超限直接跳过视频 |
+| 视频大小上限（`video_max_size_mb`） | 100 MB | 每档音视频合计大小和最终 MP4 均受限制。重试复用音频，累计流量可能超过此值。1 MB = 1024² 字节 |
 
 在 QQ 群（aiocqhttp）分享 BV 号、视频链接、b23.tv 短链或 B 站视频小程序后，机器人会等待下载完成，再向当前群发送一条合并转发。首条包含当前主题的卡片（支持 ATRI）和视频链接，之后是 MP4 和每条热评的昵称、点赞数及正文。已有用户若启用了自动下载，升级后会默认合并转发。其他平台仍分开发送。
 

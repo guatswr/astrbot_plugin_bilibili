@@ -76,9 +76,13 @@
       "description": "视频时长上限（秒）",
       "hint": "超过此时长只发卡片。600 秒为 10 分钟，设置为 0 停止下载。"
     },
+    "video_smart_send": {
+      "description": "智能发送",
+      "hint": "视频大小超限时逐档降低画质，最低尝试 360P。关闭后超限直接跳过视频。时长限制始终生效。"
+    },
     "video_max_size_mb": {
       "description": "视频大小上限（MB）",
-      "hint": "音视频下载总量和合并后的文件均不能超过此值。"
+      "hint": "每档音视频合计大小和最终 MP4 均不能超过此值。重试时累计流量可能更高。"
     },
     "dynamic_limit": {
       "description": "单次推送上限",

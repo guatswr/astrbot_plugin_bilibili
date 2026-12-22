@@ -40,9 +40,51 @@ class VideoTests(IsolatedAsyncioTestCase):
     def test_quality_ceiling(self) -> None:
         dash = tracks()
         for quality, expected in zip(("360P", "480P", "720P", "1080P"), (16, 32, 64, 80)):
-            self.assertEqual(media.select_tracks(dash, quality), (str(expected), "sound"))
+            videos, audio = media.select_tracks(dash, quality)
+            self.assertEqual((videos[0], audio), (str(expected), "sound"))
         dash["video"][2]["codecs"] = "hev1"
-        self.assertEqual(media.select_tracks(dash, "720P"), ("32", "sound"))
+        self.assertEqual(media.select_tracks(dash, "720P"), (["32", "16"], "sound"))
+
+    async def test_smart_send_reuses_audio_and_retries_until_exact_limit(self) -> None:
+        self.config["video_max_size_mb"] = 1
+        budget = 1024 * 1024
+        sizes = iter([budget + 1, budget])
+
+        async def mux(_, directory):
+            path = directory / "video.mp4"
+            with path.open("xb") as output:
+                output.truncate(next(sizes))
+            return path
+
+        with patch.object(media.shutil, "which", return_value="ffmpeg"), patch.object(
+            media, "download_track", side_effect=[900000, OverflowError, 0, 1]
+        ) as download, patch.object(media, "mux_tracks", side_effect=mux):
+            await self.service.send_with_card(
+                self.event, self.client, "BVtest", self.info, MessageChain().message("card")
+            )
+        calls = download.await_args_list
+        self.assertEqual([c.args[1] for c in calls], ["sound", "64", "32", "16"])
+        self.assertEqual([c.args[3] for c in calls], [budget, 900000, 900000, 900000])
+        self.assertEqual(self.event.send.await_count, 2)
+        self.assertIsInstance(self.event.send.await_args.args[0].chain[0], Video)
+
+    async def test_size_limit_with_and_without_smart_send(self) -> None:
+        self.event.get_platform_name.return_value = "aiocqhttp"
+        self.info["aid"] = 42
+        self.client.get_hot_comments = AsyncMock(return_value=["top"])
+        for enabled, attempts in ((False, 1), (True, 3)):
+            self.config["video_smart_send"] = enabled
+            self.event.send.reset_mock()
+            with patch.object(media.shutil, "which", return_value="ffmpeg"), patch.object(
+                media, "download_track", side_effect=[100] + [OverflowError] * 3
+            ) as download:
+                await self.service.send_with_card(
+                    self.event, self.client, "BVtest", self.info, MessageChain().message("card")
+                )
+            self.assertEqual(download.await_count, 1 + attempts)
+            self.event.send.assert_awaited_once()
+            nodes = self.event.send.await_args.args[0].chain[0].nodes
+            self.assertEqual([n.content[0].text for n in nodes], ["card", "top"])
 
     async def test_skip_before_request(self) -> None:
         for enabled, group, duration in (
