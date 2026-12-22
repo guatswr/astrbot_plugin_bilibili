@@ -58,7 +58,15 @@
     },
     "enable_video_download": {
       "description": "Send videos in groups",
-      "hint": "Send the video after its card. Requires FFmpeg in the AstrBot environment."
+      "hint": "Enable group video downloads. Requires FFmpeg."
+    },
+    "enable_video_forward": {
+      "description": "Merge QQ group replies",
+      "hint": "With group downloads enabled, bundle the card, video and comments in the current QQ group."
+    },
+    "video_hot_comment_count": {
+      "description": "Top comment count",
+      "hint": "Include 0 to 10 top comments. Set to 0 to skip comments."
     },
     "video_quality": {
       "description": "Maximum video quality",

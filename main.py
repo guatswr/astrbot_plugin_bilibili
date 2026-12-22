@@ -677,6 +677,12 @@ class Main(Star):
 
     async def _send_video_card(self, event: AstrMessageEvent, bvid: str) -> None:
         """获取视频详情并向当前事件发送视频卡片。"""
+        forward = self.video_download.should_forward(event)
+        if forward:
+            key = f"bilibili_forward_{bvid.lower()}"
+            if event.get_extra(key) is True:
+                return
+            event.set_extra(key, True)
         video_data = await self.bili_client.get_video_info(bvid=bvid)
         if not video_data:
             await event.send(MessageChain().message("获取视频信息失败了 (´;ω;`)"))
@@ -702,15 +708,15 @@ class Main(Star):
             payload, platform_id=event.get_platform_id()
         )
         if img_path:
-            await event.send(MessageChain().file_image(img_path))
+            card = MessageChain().file_image(img_path)
         else:
             msg = "渲染图片失败了 (´;ω;`)"
             text = "\n".join(filter(None, payload.text.split("<br>")))
-            await event.send(
-                MessageChain().message(msg).message(text).url_image(info["pic"])
-            )
+            card = MessageChain().message(msg).message(text).url_image(info["pic"])
 
-        await self.video_download.send_if_allowed(event, self.bili_client, bvid, info)
+        if forward:
+            card.message(f"\nhttps://www.bilibili.com/video/{bvid}")
+        await self.video_download.send_with_card(event, self.bili_client, bvid, info, card)
 
     @regex(BV)
     async def get_video_info(self, event: AstrMessageEvent):
@@ -1107,7 +1113,8 @@ class Main(Star):
         """发送小程序链接信息，并在链接指向视频时追加视频卡片。"""
         bvid, resolved_url = await self._resolve_video_reference(url)
         ret = f"标题: {title}\n链接: {resolved_url}"
-        await event.send(MessageChain().message(ret))
+        if not bvid or not self.video_download.should_forward(event):
+            await event.send(MessageChain().message(ret))
         if bvid:
             await self._send_video_card(event, bvid)
 

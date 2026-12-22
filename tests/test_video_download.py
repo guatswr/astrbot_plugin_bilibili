@@ -6,8 +6,10 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, skipUnless
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from astrbot.api.message_components import Image, Video
+from astrbot.api.event import MessageChain
+from astrbot.api.message_components import Image, Nodes, Video
 
+from astrbot_plugin_bilibili import bili_client
 from astrbot_plugin_bilibili.core.constant import LOGO_PATH
 from astrbot_plugin_bilibili.main import Main
 from astrbot_plugin_bilibili.services import video_download as media
@@ -49,9 +51,11 @@ class VideoTests(IsolatedAsyncioTestCase):
             self.config["enable_video_download"] = enabled
             self.event.get_group_id.return_value = group
             self.info["duration"] = duration
-            await self.service.send_if_allowed(self.event, self.client, "BVtest", self.info)
+            await self.service.send_with_card(
+                self.event, self.client, "BVtest", self.info, MessageChain().message("card")
+            )
         self.client.get_video_streams.assert_not_awaited()
-        self.event.send.assert_not_awaited()
+        self.assertEqual(self.event.send.await_count, 4)
 
     async def test_card_first_and_cleanup_at_duration_limit(self) -> None:
         plugin = Main.__new__(Main)
@@ -104,6 +108,82 @@ class VideoTests(IsolatedAsyncioTestCase):
             with self.assertRaises(OverflowError):
                 await media.download_track(session, "https://test.bilivideo.com/a", path, 4, "")
             self.assertEqual(path.read_bytes(), b"abc")
+
+    async def test_forward_miniapp_and_link_use_one_message(self) -> None:
+        plugin = Main.__new__(Main)
+        plugin.video_download = self.service
+        plugin.bili_client = self.client
+        plugin.logo_service = SimpleNamespace(get_active_path=lambda: LOGO_PATH)
+        plugin.renderer = SimpleNamespace(render_dynamic=AsyncMock(return_value=LOGO_PATH))
+        self.event.get_platform_name.return_value = "aiocqhttp"
+        self.event.get_self_id.return_value = "100"
+        extras = {}
+        self.event.get_extra.side_effect = extras.get
+        self.event.set_extra.side_effect = extras.__setitem__
+        self.info.update(aid=42, title="Video", owner={"name": "UP"}, pic="cover",
+                         stat={"view": 1, "like": 1, "coin": 1})
+        self.client.get_video_info = AsyncMock(
+            return_value={"info": self.info, "online": {"total": 1}}
+        )
+        self.client.get_hot_comments = AsyncMock(return_value=["first", "second"])
+        messages = []
+
+        async def download(client, bvid, info, directory):
+            path = directory / "video.mp4"
+            path.write_bytes(b"video")
+            return Video.fromFileSystem(str(path))
+
+        async def send(chain):
+            messages.extend((await chain.chain[0].to_dict())["messages"])
+
+        self.event.send.side_effect = send
+        with patch.object(self.service, "_download", side_effect=download):
+            await plugin._send_miniapp_info_and_card(
+                self.event, "Video", "https://www.bilibili.com/video/BVtest"
+            )
+            await plugin._send_video_card(self.event, "BVtest")
+        self.event.send.assert_awaited_once()
+        self.client.get_hot_comments.assert_awaited_once_with(42, 3)
+        parts = [m["data"]["content"] for m in messages]
+        self.assertEqual([p[0]["type"] for p in parts], ["image", "video", "text", "text"])
+        self.assertIn("BVtest", parts[0][1]["data"]["text"])
+        self.assertEqual(parts[2][0]["data"]["text"], "first")
+
+    async def test_over_limit_still_forwards_card_on_comment_failure(self) -> None:
+        self.event.get_platform_name.return_value = "aiocqhttp"
+        self.client.get_hot_comments = AsyncMock(side_effect=TimeoutError)
+        self.info.update(duration=31, aid=42)
+        await self.service.send_with_card(
+            self.event, self.client, "BVtest", self.info, MessageChain().message("card")
+        )
+        self.client.get_video_streams.assert_not_awaited()
+        forward = self.event.send.await_args.args[0].chain[0]
+        self.assertIsInstance(forward, Nodes)
+        self.assertEqual(len(forward.nodes), 1)
+
+    async def test_hot_comments_rank_and_deduplicate(self) -> None:
+        top = {"rpid": 1, "content": {"message": "top"}, "like": 100}
+        other = {"rpid": 2, "content": {"message": "other"}, "like": 1}
+        data = {"hots": [top], "replies": [other, top]}
+        client = bili_client.BiliClient.__new__(bili_client.BiliClient)
+        client.credential = None
+        with patch.object(client, "_apply_proxy"), patch.object(
+            bili_client.comment, "get_comments", return_value=data
+        ):
+            lines = await client.get_hot_comments(42, 3)
+        self.assertEqual([line.splitlines()[-1] for line in lines], ["top", "other"])
+
+    async def test_forward_rejection_sends_card_and_comments_separately(self) -> None:
+        self.event.get_platform_name.return_value = "aiocqhttp"
+        self.event.send.side_effect = [RuntimeError("rejected"), None, None]
+        self.client.get_hot_comments = AsyncMock(return_value=["top"])
+        self.info.update(duration=31, aid=42)
+        card = MessageChain().message("card")
+        await self.service.send_with_card(self.event, self.client, "BVtest", self.info, card)
+        calls = self.event.send.await_args_list
+        self.assertIsInstance(calls[0].args[0].chain[0], Nodes)
+        self.assertIs(calls[1].args[0], card)
+        self.assertIn("top", calls[2].args[0].chain[0].text)
 
     @skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg tools required")
     async def test_real_mux(self) -> None:

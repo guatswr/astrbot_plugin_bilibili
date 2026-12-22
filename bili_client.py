@@ -2,7 +2,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import aiohttp
 from astrbot.api import logger
-from bilibili_api import Credential, hot, request_settings, search, user, video
+from bilibili_api import Credential, comment, hot, request_settings, search, user, video
 from bilibili_api.utils.network import Api
 
 
@@ -132,6 +132,30 @@ class BiliClient:
         except Exception as e:
             logger.error(f"获取视频信息失败 (BVID: {bvid}): {e}")
             return None
+
+    async def get_hot_comments(self, aid: int, limit: int) -> list[str]:
+        """从按点赞排序的第一页提取不重复的一级评论。"""
+        self._apply_proxy()
+        data = await comment.get_comments(
+            oid=aid, type_=comment.CommentResourceType.VIDEO,
+            order=comment.OrderType.LIKE, credential=self.credential,
+        )
+        replies = (data.get("hots") or []) + (data.get("replies") or [])
+        result = []
+        seen = set()
+        for reply in sorted(replies, key=lambda r: r.get("like") or 0, reverse=True):
+            text = ((reply.get("content") or {}).get("message") or "").strip()
+            name = (reply.get("member") or {}).get("uname") or "匿名用户"
+            key = reply.get("rpid") or (name, text)
+            if not text or key in seen:
+                continue
+            seen.add(key)
+            if len(text) > 500:
+                text = text[:500] + "…"
+            result.append(f"{name} · 👍 {reply.get('like') or 0}\n{text}")
+            if len(result) >= limit:
+                break
+        return result
 
     async def get_video_streams(self, bvid: str, cid: int) -> dict[str, Any]:
         self._apply_proxy()

@@ -58,7 +58,15 @@
     },
     "enable_video_download": {
       "description": "群聊自动下载视频",
-      "hint": "开启后先发卡片，再发送视频。运行 AstrBot 的环境需要安装 FFmpeg。"
+      "hint": "群聊视频下载总开关。运行 AstrBot 的环境需要安装 FFmpeg。"
+    },
+    "enable_video_forward": {
+      "description": "QQ 群合并转发",
+      "hint": "开启群聊自动下载后，将卡片、视频和热评合并转发到当前 QQ 群。关闭则分开发送卡片和视频。"
+    },
+    "video_hot_comment_count": {
+      "description": "合并转发热评条数",
+      "hint": "可填 0～10，填 0 不获取评论。"
     },
     "video_quality": {
       "description": "下载画质上限",
