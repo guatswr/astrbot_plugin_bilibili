@@ -1,3 +1,22 @@
+# v1.7.2
+- 修复自定义头像功能导致直播开播/下播推送报 `NameError` 的问题。[issue#114](https://github.com/Soulter/astrbot_plugin_bilibili/issues/114)
+
+# v1.7.1
+- 修复订阅管理页面无法订阅长UID的用户的问题。[issue#112](https://github.com/Soulter/astrbot_plugin_bilibili/issues/112)
+- 支持在订阅管理页面上传或恢复渲染卡片使用的自定义头像。[issue#113](https://github.com/Soulter/astrbot_plugin_bilibili/issues/113)
+
+# v1.7.0
+- 新增 AstrBot Plugin Page，支持集中查看、筛选、新增、编辑和删除 Bilibili 动态订阅。
+- 插件适用的最低 AstrBot 版本提升至 `4.26.0`，以支持 Plugin Pages。
+
+# v1.6.6
+- 修复`/bili_login`获取凭证失败的问题，后续逐步弱化某些依赖的使用
+
+# v1.6.5
+- 支持过滤直播下播通知
+- 去除渲染占位
+- 修复函数工具异常
+
 ## v1.6.3 & v1.6.4
 - 修复文字模式下up主信息指代不清，pr by[dizzykitty3](https://github.com/dizzykitty3)
 - 支持动态推送时 @全体成员 及 @特定订阅者，pr by [WinBSOD](https://github.com/WinBSOD)

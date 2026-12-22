@@ -1,9 +1,9 @@
 import asyncio
 import json
-import os
 import re
-import tempfile
 import time
+from html import escape
+from pathlib import Path
 from typing import List, Tuple
 
 from astrbot.api import AstrBotConfig, logger
@@ -18,15 +18,17 @@ from astrbot.api.event.filter import (
     regex,
 )
 from astrbot.api.message_components import Image, Plain
+from astrbot.api.web import error_response, json_response, request
 from astrbot.core.star.filter.command import GreedyStr
-from bilibili_api import login_v2
 
 from .bili_client import BiliClient
+from .core.bili_login import BiliLoginError, BiliQrLoginClient
 from .core.constant import (
     AT_ALL_OPTION,
     AT_SUB_OPTION,
     BV,
     CARD_TEMPLATES,
+    CREDENTIAL_MAINTENANCE_INTERVAL_SECS,
     DEFAULT_TEMPLATE,
     LIVE_ATALL_OPTION,
     LOGO_PATH,
@@ -38,17 +40,33 @@ from .core.constant import (
     VALID_SUB_OPTIONS,
     get_template_names,
 )
+from .core.credential_lifecycle import (
+    CredentialLifecycle,
+    CredentialRefreshResult,
+    CredentialRefreshStatus,
+)
 from .core.data_manager import DataManager
 from .core.models import RenderPayload, SubscriptionRecord
-from .core.utils import create_qrcode, image_to_base64, is_valid_umo
+from .core.utils import (
+    create_qrcode,
+    image_to_base64,
+    is_height_valid,
+    is_valid_umo,
+    parse_bilibili_uid,
+)
 from .services.dispatcher import SubscriptionNotificationDispatcher
 from .services.listener import DynamicListener
+from .services.logo_service import LogoService
 from .services.renderer import Renderer
+from .services.subscription_page_service import SubscriptionPageService
 from .services.subscription_service import SubscriptionService
 from .tools.bgm_daily import BgmDailyTool
 from .tools.bgm_subject import BgmAdvancedSubjectSearchTool, BgmRecommendHotSubjectsTool
 from .tools.bili_hot_video import BiliSearchHotVideosTool
 from .tools.bili_user_dynamics import BiliUserDynamicsTool
+
+LIVE_QUERY_BATCH_SIZE = 50
+LIVE_QUERY_RENDER_SECONDS = 8
 
 
 @register("astrbot_plugin_bilibili", "Soulter", "", "", "")
@@ -71,6 +89,10 @@ class Main(Star):
                 "recent_dynamic_cache", RECENT_DYNAMIC_CACHE
             )
         )
+        self.logo_service = LogoService(
+            default_path=LOGO_PATH,
+            data_dir=Path(self.data_manager.path).parent,
+        )
         self.renderer = Renderer(self, self.rai, self.style, self.cfg)
         self._last_notify_write_ts = self.data_manager.get_last_success_sub_notify_ts()
         self.notification_dispatcher = SubscriptionNotificationDispatcher(
@@ -89,6 +111,13 @@ class Main(Star):
                 sessdata=self.cfg.get("sessdata"), proxy=self.proxy
             )
 
+        self.credential_lifecycle = CredentialLifecycle(
+            client_supplier=lambda: self.bili_client,
+            credential_saver=self.data_manager.set_credential,
+            has_managed_credential=lambda: self.data_manager.get_credential()
+            is not None,
+        )
+
         self.dynamic_listener = DynamicListener(
             context=self.context,
             data_manager=self.data_manager,
@@ -96,12 +125,18 @@ class Main(Star):
             renderer=self.renderer,
             dispatcher=self.notification_dispatcher,
             cfg=self.cfg,
+            logo_path_provider=self.logo_service.get_active_path,
         )
         self.subscription_service = SubscriptionService(
             data_manager=self.data_manager,
             bili_client=self.bili_client,
             parse_dynamics=self.dynamic_listener._parse_and_filter_dynamics,
         )
+        self.subscription_page_service = SubscriptionPageService(
+            data_manager=self.data_manager,
+            subscription_service=self.subscription_service,
+        )
+        self._register_subscription_page_apis()
         llm_tools = (
             BgmAdvancedSubjectSearchTool(
                 token=self.bangumi_token,
@@ -125,12 +160,228 @@ class Main(Star):
 
         self._start_tasks()
 
+    def _register_subscription_page_apis(self) -> None:
+        """注册由订阅管理 Plugin Page 调用的受保护 API。"""
+        plugin_name = "astrbot_plugin_bilibili"
+        self.context.register_web_api(
+            f"/{plugin_name}/subscriptions",
+            self.page_list_subscriptions,
+            ["GET"],
+            "List Bilibili subscriptions for Plugin Page",
+        )
+        self.context.register_web_api(
+            f"/{plugin_name}/status",
+            self.page_subscription_status,
+            ["GET"],
+            "Get Bilibili subscription listener status for Plugin Page",
+        )
+        self.context.register_web_api(
+            f"/{plugin_name}/up/<uid>",
+            self.page_up_info,
+            ["GET"],
+            "Get Bilibili uploader information for Plugin Page",
+        )
+        self.context.register_web_api(
+            f"/{plugin_name}/logo",
+            self.page_logo,
+            ["GET"],
+            "Get Bilibili render logo for Plugin Page",
+        )
+        self.context.register_web_api(
+            f"/{plugin_name}/logo/upload",
+            self.page_logo_upload,
+            ["POST"],
+            "Upload Bilibili render logo from Plugin Page",
+        )
+        self.context.register_web_api(
+            f"/{plugin_name}/logo/reset",
+            self.page_logo_reset,
+            ["POST"],
+            "Reset Bilibili render logo from Plugin Page",
+        )
+        for action in ("create", "update"):
+            self.context.register_web_api(
+                f"/{plugin_name}/subscriptions/{action}",
+                self.page_save_subscription,
+                ["POST"],
+                f"{action.title()} Bilibili subscription from Plugin Page",
+            )
+        self.context.register_web_api(
+            f"/{plugin_name}/subscriptions/delete",
+            self.page_delete_subscription,
+            ["POST"],
+            "Delete Bilibili subscription from Plugin Page",
+        )
+        self.context.register_web_api(
+            f"/{plugin_name}/sessions/delete-all",
+            self.page_delete_subscription_session,
+            ["POST"],
+            "Delete Bilibili subscription session from Plugin Page",
+        )
+
+    async def page_list_subscriptions(self):
+        """返回订阅管理页面所需的会话与订阅数据。"""
+        keyword = request.query.get("keyword", "")
+        if len(keyword) > 100:
+            return error_response("搜索关键词过长。")
+        return json_response(self.subscription_page_service.list_subscriptions(keyword))
+
+    async def page_subscription_status(self):
+        """返回不包含任何凭据的监听器运行状态。"""
+        task = getattr(self, "dynamic_listener_task", None)
+        return json_response(
+            {
+                "listener_running": bool(task and not task.done()),
+                "last_success_sub_notify_ts": self.data_manager.get_last_success_sub_notify_ts(),
+                "credential_configured": self.bili_client.credential is not None,
+            }
+        )
+
+    async def page_logo(self):
+        """返回当前渲染头像的预览和自定义状态。"""
+        return json_response(self.logo_service.get_status())
+
+    async def page_logo_upload(self):
+        """接收并校验 Plugin Page 上传的渲染头像。"""
+        try:
+            files = await request.files()
+            upload = files.get("file")
+            result = await self.logo_service.save_upload(upload)
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc))
+        except Exception as exc:
+            logger.exception("订阅管理页面上传渲染头像失败")
+            return error_response(
+                f"上传渲染头像失败：{type(exc).__name__}", status_code=500
+            )
+        self.dynamic_listener.clear_render_cache()
+        return json_response(result)
+
+    async def page_logo_reset(self):
+        """删除自定义渲染头像并恢复默认图片。"""
+        try:
+            result = await self.logo_service.reset()
+        except Exception as exc:
+            logger.exception("订阅管理页面恢复默认渲染头像失败")
+            return error_response(
+                f"恢复默认头像失败：{type(exc).__name__}", status_code=500
+            )
+        self.dynamic_listener.clear_render_cache()
+        return json_response(result)
+
+    async def page_up_info(self, uid: str):
+        """按需查询 UP 主公开资料，供页面新增/编辑订阅时预览。"""
+        try:
+            uid_int = parse_bilibili_uid(uid)
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc))
+        info, message = await self.bili_client.get_user_info(uid_int)
+        if not info:
+            return error_response(message or "未找到该 UP 主。", status_code=404)
+        resolved_uid = str(info.get("mid") or uid_int)
+        return json_response(
+            {
+                "uid": resolved_uid,
+                "name": str(info.get("name", "Unknown")),
+                "avatar": str(info.get("face", "")),
+                "sex": str(info.get("sex", "保密")),
+                "profile_url": f"https://space.bilibili.com/{resolved_uid}",
+            }
+        )
+
+    async def page_save_subscription(self):
+        """创建或完整覆盖更新一条订阅。"""
+        payload = await request.json(default={})
+        try:
+            result, existed = await self.subscription_page_service.save(payload)
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc))
+        except Exception as exc:
+            logger.exception("订阅管理页面保存订阅失败")
+            return error_response(f"保存订阅失败：{type(exc).__name__}", status_code=500)
+
+        record = self.subscription_page_service.serialize_record(result.record)
+        return json_response(
+            {
+                "subscription": record,
+                "updated": existed,
+                "initialized": result.initialized,
+            }
+        )
+
+    async def page_delete_subscription(self):
+        """删除单条订阅。"""
+        payload = await request.json(default={})
+        if not isinstance(payload, dict):
+            return error_response("请求体必须是 JSON 对象。")
+        try:
+            deleted = await self.subscription_page_service.delete_subscription(
+                payload.get("umo"), payload.get("uid")
+            )
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc))
+        if not deleted:
+            return error_response("未找到指定订阅。", status_code=404)
+        return json_response({"deleted": True})
+
+    async def page_delete_subscription_session(self):
+        """精确删除一个 UMO 下的全部订阅。"""
+        payload = await request.json(default={})
+        if not isinstance(payload, dict):
+            return error_response("请求体必须是 JSON 对象。")
+        try:
+            deleted = await self.subscription_page_service.delete_session(
+                payload.get("umo")
+            )
+        except (TypeError, ValueError) as exc:
+            return error_response(str(exc))
+        if not deleted:
+            return error_response("未找到指定会话。", status_code=404)
+        return json_response({"deleted": True})
+
     def _start_tasks(self):
         """启动或重启后台任务。"""
         if hasattr(self, "dynamic_listener_task") and self.dynamic_listener_task:
             self.dynamic_listener_task.cancel()
+        if (
+            hasattr(self, "credential_maintenance_task")
+            and self.credential_maintenance_task
+        ):
+            self.credential_maintenance_task.cancel()
 
         self.dynamic_listener_task = asyncio.create_task(self.dynamic_listener.start())
+        self.credential_maintenance_task = asyncio.create_task(
+            self._credential_maintenance_loop()
+        )
+
+    async def _credential_maintenance_loop(self) -> None:
+        """低频维护扫码登录后保存的 Bilibili 凭据。"""
+        while True:
+            try:
+                result = await self.credential_lifecycle.refresh_if_required()
+                self._log_credential_refresh_result(result)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Bilibili 凭据维护发生未预期错误: "
+                    f"{type(exc).__name__}"
+                )
+            await asyncio.sleep(CREDENTIAL_MAINTENANCE_INTERVAL_SECS)
+
+    @staticmethod
+    def _log_credential_refresh_result(result: CredentialRefreshResult) -> None:
+        if result.status == CredentialRefreshStatus.REFRESHED:
+            logger.info("Bilibili 登录凭据已按服务端要求刷新。")
+        elif result.status == CredentialRefreshStatus.RELOGIN_REQUIRED:
+            logger.warning(
+                "Bilibili 登录凭据无法自动刷新，请管理员使用 /bili_login 重新登录。"
+            )
+        elif result.status == CredentialRefreshStatus.FAILED:
+            logger.warning(
+                "Bilibili 登录凭据维护失败，将在下个维护周期重试。"
+                f"原因类型: {result.reason}"
+            )
 
     def _compute_reconnect_silent_duration(self) -> int:
         uid_count = len(self.dynamic_listener._build_uid_targets())
@@ -227,8 +478,8 @@ class Main(Star):
         filter_desc += f"<br>@特定订阅者人数: {at_sub_users_len}"
         return filter_desc
 
-    @staticmethod
     def _build_subscription_payload(
+        self,
         uid: int,
         name: str,
         sex: str,
@@ -240,7 +491,7 @@ class Main(Star):
         return RenderPayload(
             uid=str(uid),
             name="AstrBot",
-            avatar=image_to_base64(LOGO_PATH),
+            avatar=image_to_base64(self.logo_service.get_active_path()),
             text=f"📣 订阅成功！<br>UP 主: {name} | 性别: {sex}{filter_desc}",
             image_urls=[avatar] if avatar else [],
             url=link,
@@ -308,43 +559,34 @@ class Main(Star):
                 "仅支持管理员在私聊中使用'/bili_login'指令。"
             )
 
-        login_obj = login_v2.QrCodeLogin()
-        await login_obj.generate_qrcode()
-
-        # 获取二维码图片路径
-        qr_path = os.path.join(tempfile.gettempdir(), "qrcode.png")
-
-        await event.send(
-            MessageChain()
-            .message("请使用 Bilibili App 扫描下方二维码登录：")
-            .file_image(qr_path)
-        )
-
-        # 轮询状态
         try:
+            login_client = BiliQrLoginClient(proxy=self.proxy)
+            qrcode_info = await login_client.generate_qrcode()
+
+            await event.send(
+                MessageChain()
+                .message("请使用 Bilibili App 扫描下方二维码登录：")
+                .file_image(qrcode_info.image_path)
+            )
+
             while True:
-                state = await login_obj.check_state()
-                if state == login_v2.QrCodeLoginEvents.DONE:
-                    credential = login_obj.get_credential()
-                    # 保存凭据
-                    self.bili_client.credential = credential
-                    cred_dict = self.bili_client.get_credential_dict()
-                    if cred_dict is not None:
-                        await self.data_manager.set_credential(cred_dict)
-                        self._start_tasks()
-                        await event.send(MessageChain().message("✅ 登录成功！"))
-                    else:
-                        await event.send(
-                            MessageChain().message("❌ 登录失败：无法获取凭据。")
-                        )
+                result = await login_client.poll()
+                if result.is_done:
+                    self.bili_client.set_credential(result.credential)
+                    await self.data_manager.set_credential(result.credential)
+                    self._start_tasks()
+                    await event.send(MessageChain().message("✅ 登录成功！"))
                     break
-                elif state == login_v2.QrCodeLoginEvents.TIMEOUT:
+                if result.is_timeout:
                     await event.send(
                         MessageChain().message("❌ 登录超时，请重新执行 /bili_login。")
                     )
                     break
 
                 await asyncio.sleep(2)
+        except BiliLoginError as e:
+            logger.error(f"登录过程中发生错误: {e}")
+            await event.send(MessageChain().message(f"❌ 登录失败: {str(e)}"))
         except Exception as e:
             logger.error(f"登录过程中发生错误: {e}")
             await event.send(MessageChain().message(f"❌ 登录失败: {str(e)}"))
@@ -352,7 +594,10 @@ class Main(Star):
     @command("bili_logout")
     @permission_type(PermissionType.ADMIN)
     async def bili_logout(self, event: AstrMessageEvent):
-        """登出 Bilibili，清除凭据。"""
+        """登出 Bilibili：在服务端注销凭据，并清除本地保存。"""
+        has_credential = self.bili_client.credential is not None
+        server_logout = has_credential and await self.bili_client.logout()
+
         self.bili_client.credential = None
         await self.data_manager.clear_credential()
         self.bili_client = BiliClient(
@@ -360,7 +605,18 @@ class Main(Star):
         )
         self.dynamic_listener.bili_client = self.bili_client
         self._start_tasks()
-        return MessageEventResult().message("✅ 已登出 Bilibili，凭据已清除。")
+
+        if not has_credential:
+            return MessageEventResult().message(
+                "当前没有已保存的登录凭据，本地配置已重置。"
+            )
+        if server_logout:
+            return MessageEventResult().message(
+                "✅ 已登出 Bilibili：服务端登录态已注销，本地凭据已清除。"
+            )
+        return MessageEventResult().message(
+            "⚠️ 服务端注销未成功（凭据可能已失效），已清除本地保存的凭据。"
+        )
 
     @command("bili_card_style", alias={"卡片样式"})
     @permission_type(PermissionType.ADMIN)
@@ -428,7 +684,7 @@ class Main(Star):
         online = video_data["online"]
         payload = RenderPayload(
             name="AstrBot",
-            avatar=image_to_base64(LOGO_PATH),
+            avatar=image_to_base64(self.logo_service.get_active_path()),
             title=info["title"],
             text=(
                 f"UP 主: {info['owner']['name']}<br>"
@@ -577,6 +833,128 @@ class Main(Star):
                 if filters:
                     ret += f"   {'｜'.join(filters)}\n"
             return MessageEventResult().message(ret)
+
+    @command("bili_live")
+    async def list_live_subscriptions(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult:
+        """Report which Bilibili creators this group follows are live.
+
+        Args:
+            event: Message that invoked the command.
+
+        Returns:
+            The live rooms or a message explaining why none can be shown.
+        """
+        result = MessageEventResult(use_t2i_=False)
+        group_id = event.get_group_id()
+        if not group_id:
+            return result.message("请在群聊中使用 /bili_live。")
+
+        platform = event.get_platform_name()
+        umo = event.unified_msg_origin
+        if platform == "aiocqhttp":
+            # OneBot may store subscriptions under a member-specific group session.
+            prefix = f"{event.get_platform_id()}:GroupMessage:"
+            umo = f"{prefix}{group_id}"
+            group_session = re.compile(
+                rf"{re.escape(prefix)}(?:[0-9]+_)?{re.escape(str(group_id))}"
+            )
+            subs = (
+                sub
+                for session, records in self.data_manager.get_all_subscriptions().items()
+                if group_session.fullmatch(session)
+                for sub in records
+            )
+        else:
+            subs = self.data_manager.get_subscriptions_by_user(umo) or []
+        uids = list(dict.fromkeys(sub.uid for sub in subs))
+        if not uids:
+            return result.message("本群还没有订阅 UP 主。")
+
+        live_rooms = []
+        failed = 0
+        for start in range(0, len(uids), LIVE_QUERY_BATCH_SIZE):
+            batch = uids[start : start + LIVE_QUERY_BATCH_SIZE]
+            try:
+                rooms = await self.bili_client.get_live_info_by_uids(batch)
+            except Exception as exc:
+                logger.warning(f"Failed to query Bilibili live status: {exc}")
+                failed += len(batch)
+                continue
+            for uid in batch:
+                room = rooms.get(str(uid))
+                if room and room.get("live_status") == 1:
+                    live_rooms.append((uid, room))
+
+        if live_rooms:
+            result = await self._live_rooms_result(live_rooms, platform, umo)
+            if failed:
+                result.message(f"\n\n另有 {failed} 位 UP 主的直播状态暂时查不到。")
+            return result
+        if failed == len(uids):
+            return result.message("暂时查不到 B 站直播状态，请稍后再试。")
+        if failed:
+            return result.message(
+                f"已查到的 UP 主都没在直播，另有 {failed} 位暂时查不到。"
+            )
+        return result.message("本群订阅的 UP 主目前没有人在直播。")
+
+    async def _live_rooms_result(
+        self, live_rooms: list[tuple[int, dict]], platform: str, umo: str
+    ) -> MessageEventResult:
+        """Build the reply with a shared time budget for all cover cards.
+
+        Args:
+            live_rooms: Live UIDs and room details in subscription order.
+            platform: Adapter type used to check image limits.
+            umo: Group or topic session for the render endpoint.
+
+        Returns:
+            Cards and text with each link next to its room.
+        """
+        result = MessageEventResult(use_t2i_=False)
+        lines = ["正在直播的 UP 主"]
+        deadline = time.monotonic() + LIVE_QUERY_RENDER_SECONDS
+        render_covers = self.rai
+        for uid, room in live_rooms:
+            name = room.get("uname") or f"UID {uid}"
+            title = room.get("title") or "（无标题）"
+            room_id = room.get("room_id")
+            link = (
+                f"https://live.bilibili.com/{room_id}"
+                if room_id
+                else "直播间链接暂不可用"
+            )
+            if (
+                render_covers
+                and room_id
+                and room.get("cover_from_user")
+                and time.monotonic() < deadline
+            ):
+                try:
+                    payload = self.dynamic_listener.build_live_payload(
+                        room, f"UP 主「{escape(str(name))}」正在直播"
+                    )
+                    payload.title = str(title)
+                    img_path = await asyncio.wait_for(
+                        self.renderer.render_dynamic(payload, umo=umo, attempts=1),
+                        timeout=deadline - time.monotonic(),
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        f"Failed to render Bilibili live card for UID {uid}: {exc!r}"
+                    )
+                    img_path = None
+                if not img_path:
+                    render_covers = False
+                elif is_height_valid(img_path, platform):
+                    result.message("\n\n".join(lines) + "\n\n").file_image(img_path)
+                    lines = [link]
+                    continue
+            lines.append(f"{name} · {title}\n{link}")
+
+        return result.message("\n\n".join(lines))
 
     @command("bili_sub_del", alias={"订阅删除"})
     async def sub_del(self, event: AstrMessageEvent, uid: str):
@@ -826,4 +1204,22 @@ class Main(Star):
             except Exception as e:
                 logger.error(
                     f"Error awaiting cancellation of dynamic_listener task: {e}"
+                )
+
+        if (
+            hasattr(self, "credential_maintenance_task")
+            and self.credential_maintenance_task
+            and not self.credential_maintenance_task.done()
+        ):
+            self.credential_maintenance_task.cancel()
+            try:
+                await self.credential_maintenance_task
+            except asyncio.CancelledError:
+                logger.info(
+                    "bilibili credential maintenance task was successfully cancelled during terminate."
+                )
+            except Exception as e:
+                logger.error(
+                    "Error awaiting cancellation of Bilibili credential maintenance "
+                    f"task: {e}"
                 )

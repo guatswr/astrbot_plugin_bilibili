@@ -59,12 +59,14 @@ class DynamicListener:
         renderer: Renderer,
         dispatcher: SubscriptionNotificationDispatcher,
         cfg: dict,
+        logo_path_provider=None,
     ):
         self.context = context
         self.data_manager = data_manager
         self.bili_client = bili_client
         self.renderer = renderer
         self.dispatcher = dispatcher
+        self.logo_path_provider = logo_path_provider or (lambda: LOGO_PATH)
         self.interval_secs = max(1, int(cfg.get("interval_secs", 300)))
         self.task_gap_secs = self._parse_float(cfg.get("task_gap_secs"), 20, minimum=0)
         self.rai = cfg.get("rai", True)
@@ -79,6 +81,10 @@ class DynamicListener:
         self.enable_ai_summary = bool(cfg.get("enable_ai_summary", False))
         self.ai_summary_prompt = (cfg.get("ai_summary_prompt", "") or "").strip()
         self.ai_summary_cache: OrderedDict[str, str] = OrderedDict()
+
+    def clear_render_cache(self) -> None:
+        """清理已渲染消息缓存，使头像等全局视觉设置立即生效。"""
+        self.render_cache.clear()
 
     async def start(self):
         """启动后台监听循环（按 UID 任务池调度）。"""
@@ -179,7 +185,8 @@ class DynamicListener:
         live_room = None
         if should_check_live:
             try:
-                live_room = await self.bili_client.get_live_info_by_uids([uid])
+                rooms = await self.bili_client.get_live_info_by_uids([uid])
+                live_room = rooms.get(str(uid))
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -242,8 +249,8 @@ class DynamicListener:
             return
 
         if live_room is None and not shared_payload:
-            # lives = await self.bili_client.get_live_info(uid)
-            live_room = await self.bili_client.get_live_info_by_uids([uid])
+            rooms = await self.bili_client.get_live_info_by_uids([uid])
+            live_room = rooms.get(str(uid))
         if live_room:
             await self._handle_live_status(sub_user, sub_data, live_room)
 
@@ -841,14 +848,22 @@ class DynamicListener:
         is_live_ended = (not is_live_now) and sub_data.is_live
         return is_live_now, is_live_started, is_live_ended
 
-    @staticmethod
-    def _build_live_payload(live_room: Dict[str, Any], text: str) -> RenderPayload:
+    def build_live_payload(self, live_room: dict[str, Any], text: str) -> RenderPayload:
+        """Build the live card shared by notifications and room queries.
+
+        Args:
+            live_room: Room details returned by Bilibili.
+            text: HTML content describing the live status.
+
+        Returns:
+            Card data with the room cover and link.
+        """
         room_id = int(live_room.get("room_id", 0) or 0)
         link = f"https://live.bilibili.com/{room_id}"
         return RenderPayload(
             banner=image_to_base64(BANNER_PATH),
             name="AstrBot",
-            avatar=image_to_base64(LOGO_PATH),
+            avatar=image_to_base64(self.logo_path_provider()),
             title=str(live_room.get("title", "Unknown") or "Unknown"),
             url=link,
             qrcode=create_qrcode(link),
@@ -1008,8 +1023,10 @@ class DynamicListener:
                 text = f"📣 你订阅的UP 「{user_name}」 下播了！"
             sub_data.last_live_start_ts = 0
             await self.data_manager.update_live_status(sub_user, sub_data.uid, False)
+            if "live_end" in sub_data.filter_types:
+                return
         if text:
-            payload = self._build_live_payload(live_room, text)
+            payload = self.build_live_payload(live_room, text)
             with_atall = await self._check_atall_permission(
                 sub_user,
                 bool(sub_data.live_atall or sub_data.at_all) and is_live_started,
@@ -1114,7 +1131,7 @@ class DynamicListener:
                 ][0].get("text")
                 == "互动抽奖"
             )
-        except (KeyError, TypeError):
+        except (KeyError, TypeError, IndexError):
             is_forward_lottery = False
 
         if "forward_lottery" in filter_types and is_forward_lottery:

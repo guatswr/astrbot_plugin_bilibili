@@ -22,6 +22,7 @@ VALID_FILTER_TYPES = {
     "article",
     "draw",
     "live",
+    "live_end",
     "forward_lottery",
 }
 LIVE_ATALL_OPTION = "live_atall"
@@ -87,3 +88,4 @@ RETRY_DELAY = 2
 RECENT_DYNAMIC_CACHE = 4
 RECONNECT_SILENT_THRESHOLD_SECS = 21600
 RECONNECT_SILENT_PADDING_SECS = 60
+CREDENTIAL_MAINTENANCE_INTERVAL_SECS = 86400

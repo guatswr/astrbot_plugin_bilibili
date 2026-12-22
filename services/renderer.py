@@ -1,6 +1,6 @@
 import asyncio
 import os
-from inspect import isawaitable
+from inspect import isawaitable, signature
 from pathlib import Path
 from typing import Any, Dict
 
@@ -51,7 +51,6 @@ class Renderer:
             StarTools.get_data_dir(plugin_name="astrbot_plugin_bilibili")
         ).resolve()
         self._atri_banner_cache: Dict[str, str] = {}
-        self._bot_avatar_fallback = image_to_base64(LOGO_PATH)
         self._bot_avatar_cache: Dict[str, str] = {}
         # 预加载所有模板
         self._templates: Dict[str, str] = {}
@@ -97,6 +96,11 @@ class Renderer:
             except (OSError, ValueError) as exc:
                 logger.warning(f"读取 ATRI 顶部图片失败 ({raw_path}): {exc}")
         return ""
+
+    @property
+    def _bot_avatar_fallback(self) -> str:
+        logo_service = getattr(self.star, "logo_service", None)
+        return image_to_base64(logo_service.get_active_path() if logo_service else LOGO_PATH)
 
     async def _get_bot_qq_avatar(self, platform_id: str = "") -> str:
         """获取指定 OneBot 平台的 Bot QQ 头像，失败时使用本地图标。"""
@@ -169,14 +173,26 @@ class Renderer:
         payload: RenderPayload,
         style: str | None = None,
         platform_id: str = "",
-    ):
-        """
-        将渲染数据字典渲染成最终图片。
-        这是该类的主要入口方法。
+        *,
+        umo: str | None = None,
+        attempts: int = MAX_ATTEMPTS,
+    ) -> str | None:
+        """Render a card using the selected template.
+
+        Args:
+            payload: Contents of the card.
+            style: Optional template override.
+            platform_id: Platform used for the ATRI bot avatar.
+            umo: Session whose rendering endpoint should be used when supported.
+            attempts: Maximum number of calls to the renderer.
+
+        Returns:
+            A validated image path, or None if rendering failed.
         """
         # options = {"full_page": True, "type": "png", "quality": None, "scale": "device"}
         options = {
             "full_page": True,
+            "viewport_height": 1,
             "type": "jpeg",
             "quality": 95,
             "scale": "device",
@@ -187,10 +203,15 @@ class Renderer:
         tmpl = self.get_template(target_style)
         context = payload.to_template_context()
         if target_style == "atri":
+            if not platform_id and umo:
+                platform_id = umo.split(":", 1)[0]
             context["bot_avatar"] = await self._get_bot_qq_avatar(platform_id)
             context["atri_banner"] = self._get_atri_banner()
+        render_kwargs = {}
+        if umo is not None and "umo" in signature(self.star.html_render).parameters:
+            render_kwargs["umo"] = umo
 
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, attempts + 1):
             render_output = None
             try:
                 render_output = await self.star.html_render(
@@ -198,6 +219,7 @@ class Renderer:
                     data=context,
                     return_url=False,
                     options=options,
+                    **render_kwargs,
                 )
                 if (
                     render_output
@@ -209,7 +231,7 @@ class Renderer:
             except Exception as e:
                 logger.error(f"渲染图片失败 (尝试次数: {attempt}): {e}")
 
-            if attempt < MAX_ATTEMPTS:
+            if attempt < attempts:
                 await asyncio.sleep(RETRY_DELAY)
 
         return None  # 所有尝试都失败
@@ -273,8 +295,6 @@ class Renderer:
         payload.text = parse_rich_text(summary, topic)
         payload.title = str(opus.get("title") or "")
         payload.image_urls = [str(pic["url"]) for pic in opus.get("pics", [])[:9]]
-        if not payload.image_urls and self.rai:
-            payload.image_urls = [image_to_base64(LOGO_PATH)]
         if not is_forward:
             payload.url = f"https:{jump_url}"
             payload.qrcode = create_qrcode(payload.url)

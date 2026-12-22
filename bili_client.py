@@ -1,4 +1,4 @@
-from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import aiohttp
 from astrbot.api import logger
@@ -73,45 +73,32 @@ class BiliClient:
             "ac_time_value": self.credential.ac_time_value,
         }
 
-    async def check_credential(self) -> bool:
+    async def logout(self) -> bool:
         """
-        检查凭据是否有效。
-        DEPRECATED: 该方法已废弃。
-        """
-        if not self.credential:
-            return False
-        return await self.credential.check_valid()
+        调用 Bilibili 退出登录接口 (login/exit/v2)，在服务端注销 SESSDATA。
+        仅清除本地保存的凭据无法使服务端的登录态失效，需调用此接口才能彻底登出。
 
-    async def refresh_credential(self) -> bool:
-        """
-        刷新凭据。
-        DEPRECATED: 该方法已废弃。
+        Returns:
+            bool: 服务端注销是否成功。
         """
         if not self.credential:
             return False
+        self._apply_proxy()
         try:
-            if await self.credential.check_refresh():
-                await self.credential.refresh()
-                return True
+            self.credential.raise_for_no_bili_jct()
+            resp = await Api(
+                url="https://api.bilibili.com/login/exit/v2",
+                method="POST",
+                no_csrf=True,
+                data={"biliCSRF": self.credential.bili_jct},
+                credential=self.credential,
+                ignore_code=True,
+            ).result
+            # 成功时 data 为 {"redirectUrl": ...}；账号未登录 (code -101) 时 data 为 None
+            return isinstance(resp, dict) and "redirectUrl" in resp
         except Exception as e:
-            logger.error(f"刷新凭据失败: {e}")
-        return False
-
-    def start_refresh(
-        self,
-        on_refreshed: Optional[
-            Callable[[Dict[str, Any] | None], Awaitable[None]]
-        ] = None,
-    ):
-        """
-        定时刷新凭据的循环。
-        DEPRECATED: 该方法已废弃。
-        :param on_refreshed: 兼容保留。过去用于刷新成功后的异步回调。
-        """
-        logger.warning(
-            "start_refresh() 已废弃：为避免触发上游异常，已禁用定时刷新凭据任务。"
-        )
-        return
+            logger.error(f"调用退出登录接口失败: {e}")
+            return False
 
     def get_user(self, uid: int) -> user.User:
         """
@@ -138,7 +125,7 @@ class BiliClient:
         获取视频的详细信息和在线观看人数。
         """
         try:
-            v = video.Video(bvid=bvid)
+            v = video.Video(bvid=bvid, credential=self.credential)
             info = await v.get_info()
             online = await v.get_online()
             return {"info": info, "online": online}
@@ -211,7 +198,19 @@ class BiliClient:
             logger.error(f"获取直播间信息失败 (UID: {uid}): {e}")
             return None
 
-    async def get_live_info_by_uids(self, uids: list[int]) -> Optional[Dict[str, Any]]:
+    async def get_live_info_by_uids(self, uids: list[int]) -> dict[str, dict[str, Any]]:
+        """Fetch current live room information for the requested users.
+
+        Args:
+            uids: One batch of Bilibili user IDs to look up.
+
+        Returns:
+            Live room records keyed by UID as a string. Users without room data
+            are omitted.
+
+        Raises:
+            ValueError: Bilibili returned an unexpected response format.
+        """
         self._apply_proxy()
         API_CONFIG = {
             "url": "https://api.live.bilibili.com/room/v1/Room/get_status_info_by_uids",
@@ -220,12 +219,17 @@ class BiliClient:
             "params": {"uids[]": "list<int>: 主播uid列表"},
             "comment": "通过主播uid列表获取直播间状态信息（是否在直播、房间号等）",
         }
-        params: Dict[str, list[int]] = {"uids[]": uids}
+        if not uids:
+            return {}
+        params = {"uids[]": uids}
         resp = await Api(**API_CONFIG, no_csrf=True).update_params(**params).result
-        if not isinstance(resp, dict) or not resp:
-            return None
-        live_room = next(iter(resp.values()))
-        return live_room
+        if resp == []:
+            return {}  # Bilibili returns an empty list when no rooms are found.
+        if not isinstance(resp, dict) or any(
+            not isinstance(room, dict) for room in resp.values()
+        ):
+            raise ValueError("Unexpected Bilibili live status response")
+        return resp
 
     async def get_user_info(self, uid: int) -> Tuple[Dict[str, Any] | None, str]:
         """
