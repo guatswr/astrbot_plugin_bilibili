@@ -704,6 +704,11 @@ class Main(Star):
             duration=info.get("duration"),
             favorite=stat.get("favorite"),
             share=stat.get("share"),
+            reply=stat.get("reply"),
+            danmaku=stat.get("danmaku"),
+            follower=follower if isinstance(follower, int) else None,
+            tid=info.get("tid"),
+            tname=info.get("tname") or info.get("tname_v2"),
         )
         payload = RenderPayload(
             uid=owner_uid,
@@ -734,7 +739,14 @@ class Main(Star):
 
         if forward:
             card.message(f"\nhttps://www.bilibili.com/video/{bvid}")
-        await self.video_download.send_with_card(event, self.bili_client, bvid, info, card)
+        await self.video_download.send_with_card(
+            event,
+            self.bili_client,
+            bvid,
+            info,
+            card,
+            score_detail=recommendation.format_detail(),
+        )
 
     @regex(BV)
     async def get_video_info(self, event: AstrMessageEvent):

@@ -250,6 +250,7 @@ class VideoDownloadService:
         bvid: str,
         info: dict[str, Any],
         card: MessageChain,
+        score_detail: str = "",
     ) -> None:
         forward = self.should_forward(event)
         if not forward:
@@ -261,7 +262,16 @@ class VideoDownloadService:
         async with self.slots, self._temporary_video(client, bvid, info, trace) as video:
             if event.get_platform_name() == "aiocqhttp":
                 comments = await self._comments(client, info) if forward else []
-                await deliver_qq(event, self.config, card, video, comments, forward, trace)
+                await deliver_qq(
+                    event,
+                    self.config,
+                    card,
+                    video,
+                    comments,
+                    forward,
+                    trace,
+                    score_detail=score_detail if forward else "",
+                )
             elif video:
                 try:
                     await event.send(MessageChain(chain=[video]))

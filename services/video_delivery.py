@@ -88,11 +88,14 @@ async def _send(event: AstrMessageEvent, chain: MessageChain, trace: str) -> str
 async def deliver_qq(
     event: AstrMessageEvent, config: AstrBotConfig, card: MessageChain,
     video: Video | None, comments: list[str], forward: bool, trace: str,
+    score_detail: str = "",
 ) -> None:
     """The caller already sent the card in standalone mode."""
     author = str(event.get_self_id())
     nodes = [Node(name="Bilibili", uin=author, content=card.chain)]
     nodes.extend(Node(name="热门评论", uin=author, content=[Plain(c)]) for c in comments)
+    if score_detail:
+        nodes.append(Node(name="推荐算法明细", uin=author, content=[Plain(score_detail)]))
     if video:
         path = Path(video.path)
         base = _callback_base()
