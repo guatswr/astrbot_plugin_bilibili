@@ -702,6 +702,8 @@ class Main(Star):
             coin=stat.get("coin", 0),
             honors=extract_video_honors(info),
             duration=info.get("duration"),
+            favorite=stat.get("favorite"),
+            share=stat.get("share"),
         )
         payload = RenderPayload(
             uid=owner_uid,

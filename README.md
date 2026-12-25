@@ -1,6 +1,6 @@
 # astrbot_plugin_bilibili
 
-当前版本 **v1.7.9**，支持扁平化 ATRI 卡片（含「亚托莉推荐力标识」）、群聊视频下载和 QQ 群热评合并转发。开启「智能发送」后，视频大小超限时会自动降低画质重试。详见[更新日志](CHANGELOG.md)。
+当前版本 **v1.7.10**，支持扁平化 ATRI 卡片（含「亚托莉推荐力标识」）、群聊视频下载和 QQ 群热评合并转发。开启「智能发送」后，视频大小超限时会自动降低画质重试。详见[更新日志](CHANGELOG.md)。
 
 这是一个为 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 设计的多功能 Bilibili 插件。
 
