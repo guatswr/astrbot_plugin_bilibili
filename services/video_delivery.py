@@ -88,14 +88,17 @@ async def _send(event: AstrMessageEvent, chain: MessageChain, trace: str) -> str
 async def deliver_qq(
     event: AstrMessageEvent, config: AstrBotConfig, card: MessageChain,
     video: Video | None, comments: list[str], forward: bool, trace: str,
-    score_detail: str = "",
+    score_summary: str = "", score_detail: str = "",
 ) -> None:
     """The caller already sent the card in standalone mode."""
     author = str(event.get_self_id())
-    nodes = [Node(name="Bilibili", uin=author, content=card.chain)]
-    nodes.extend(Node(name="热门评论", uin=author, content=[Plain(c)]) for c in comments)
+    card_node = Node(name="Bilibili", uin=author, content=card.chain)
+    tail_nodes: list[Node] = []
+    if score_summary:
+        tail_nodes.append(Node(name="推荐力", uin=author, content=[Plain(score_summary)]))
+    tail_nodes.extend(Node(name="热门评论", uin=author, content=[Plain(c)]) for c in comments)
     if score_detail:
-        nodes.append(Node(name="推荐算法明细", uin=author, content=[Plain(score_detail)]))
+        tail_nodes.append(Node(name="推荐算法明细", uin=author, content=[Plain(score_detail)]))
     if video:
         path = Path(video.path)
         base = _callback_base()
@@ -111,7 +114,7 @@ async def deliver_qq(
             logger.info(f"[{trace}] 发送视频 transport={route} forward={forward} 热评={len(comments)}")
             if forward:
                 item = Node(name="视频", uin=author, content=[source])
-                chain = MessageChain(chain=[Nodes([nodes[0], item, *nodes[1:]])])
+                chain = MessageChain(chain=[Nodes([card_node, item, *tail_nodes])])
             else:
                 chain = MessageChain(chain=[source])
             status = await _send(event, chain, trace)
@@ -122,7 +125,7 @@ async def deliver_qq(
     if not forward:
         return
     logger.info(f"[{trace}] 合并发送卡片和热评，不附带视频")
-    status = await _send(event, MessageChain(chain=[Nodes(nodes)]), trace)
+    status = await _send(event, MessageChain(chain=[Nodes([card_node, *tail_nodes])]), trace)
     if status in ("sent", "unknown"):
         return
     logger.info(f"[{trace}] 合并转发被拒，分开发送卡片和热评")

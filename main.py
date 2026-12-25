@@ -745,6 +745,7 @@ class Main(Star):
             bvid,
             info,
             card,
+            score_summary=recommendation.format_summary(),
             score_detail=recommendation.format_detail(),
         )
 

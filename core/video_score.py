@@ -124,6 +124,10 @@ class VideoRecommendation:
             "breakdown": dict(self.breakdown),
         }
 
+    def format_summary(self) -> str:
+        """生成用于 QQ 合并转发外显预览的单行简评摘要。"""
+        return f"{self.level}级 {self.score:.1f}分｜{self.comment}"
+
     def format_detail(self) -> str:
         """生成面向群聊合并转发节点的可读算法明细。"""
         d = self.details

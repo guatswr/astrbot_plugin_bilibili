@@ -250,6 +250,7 @@ class VideoDownloadService:
         bvid: str,
         info: dict[str, Any],
         card: MessageChain,
+        score_summary: str = "",
         score_detail: str = "",
     ) -> None:
         forward = self.should_forward(event)
@@ -270,6 +271,7 @@ class VideoDownloadService:
                     comments,
                     forward,
                     trace,
+                    score_summary=score_summary if forward else "",
                     score_detail=score_detail if forward else "",
                 )
             elif video:
