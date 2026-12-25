@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, Dict, Optional, Tuple
 
 import aiohttp
@@ -120,15 +121,37 @@ class BiliClient:
         }
         return mapping.get(order.lower(), search.OrderVideo.TOTALRANK)
 
+    async def get_user_follower_count(self, uid: int) -> Optional[int]:
+        """
+        获取用户粉丝数，失败时静默返回 None。
+        """
+        try:
+            self._apply_proxy()
+            u: user.User = self.get_user(uid)
+            stat = await u.get_relation_info()
+            follower = stat.get("follower") if isinstance(stat, dict) else None
+            return int(follower) if follower is not None else None
+        except Exception as e:
+            logger.debug(f"获取用户粉丝数失败 (UID: {uid}): {e}")
+            return None
+
     async def get_video_info(self, bvid: str) -> Optional[Dict[str, Any]]:
         """
-        获取视频的详细信息和在线观看人数。
+        获取视频的详细信息、在线观看人数及 UP 主粉丝数。
         """
         try:
             v = video.Video(bvid=bvid, credential=self.credential)
             info = await v.get_info()
-            online = await v.get_online()
-            return {"info": info, "online": online}
+            owner_mid = (info.get("owner") or {}).get("mid")
+            if owner_mid:
+                online, follower = await asyncio.gather(
+                    v.get_online(),
+                    self.get_user_follower_count(int(owner_mid)),
+                )
+            else:
+                online = await v.get_online()
+                follower = None
+            return {"info": info, "online": online, "follower": follower}
         except Exception as e:
             logger.error(f"获取视频信息失败 (BVID: {bvid}): {e}")
             return None

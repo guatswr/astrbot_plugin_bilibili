@@ -3,19 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=720">
-    <title>ATRI System Card</title>
+    <title>亚托莉卡片</title>
     <style>
         :root {
-            --abyss: #071827;
-            --deep-sea: #0b3047;
-            --ocean: #087f9e;
-            --aqua: #48e4f2;
-            --ice: #dffcff;
-            --pearl: #f8feff;
-            --navy: #15345f;
-            --coral: #ee6572;
-            --ink: #17334a;
-            --muted: #628399;
+            --cerulean: #1082b8;
+            --cerulean-deep: #0b5d87;
+            --cerulean-soft: #eef7fc;
+            --sky-line: #d6e4f2;
+            --surface: #ffffff;
+            --header-bg: #f6fafd;
+            --canvas: #ecf2f7;
+            --crimson: #df4455;
+            --crimson-deep: #be2b3e;
+            --ink: #162238;
+            --ink-soft: #3f506e;
+            --muted: #6c7d99;
+            --subtle: #94a3bc;
+            --line: #e4edf6;
+            --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+            --font-num: "DIN Alternate", "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", sans-serif;
         }
 
         * { box-sizing: border-box; }
@@ -29,361 +35,620 @@
             width: 720px;
             min-height: 0;
             margin: 0;
-            padding: 18px;
+            padding: 14px;
             color: var(--ink);
-            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-            background:
-                radial-gradient(circle at 14% 8%, rgba(72, 228, 242, .28), transparent 25%),
-                radial-gradient(circle at 88% 26%, rgba(76, 146, 255, .22), transparent 27%),
-                linear-gradient(145deg, var(--abyss), var(--deep-sea) 58%, #0d5165);
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+            background: var(--canvas);
         }
 
         .card {
             position: relative;
-            width: 684px;
+            width: 692px;
             overflow: hidden;
-            border: 1px solid rgba(179, 246, 255, .8);
-            border-radius: 28px;
-            background: rgba(244, 253, 255, .98);
-            box-shadow:
-                0 24px 60px rgba(0, 10, 27, .48),
-                inset 0 0 0 4px rgba(255, 255, 255, .48);
+            border: 1px solid #d5e2ef;
+            border-radius: 16px;
+            background: var(--surface);
+            box-shadow: 0 4px 20px rgba(14, 52, 86, .06);
         }
 
-        .card::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            border-radius: inherit;
-            box-shadow: inset 0 0 34px rgba(67, 222, 239, .12);
+        .top-accent {
+            height: 3px;
+            background: linear-gradient(90deg, var(--crimson) 0%, var(--crimson) 64px, var(--cerulean) 64px, #58b8e2 100%);
         }
 
-        .hero {
+        /* ==================== FLAT HEADER ==================== */
+        .flat-header {
             position: relative;
-            min-height: 276px;
+            display: flex;
+            align-items: center;
+            min-height: 98px;
+            padding: 15px 24px;
+            border-bottom: 1px solid var(--line);
+            background: var(--header-bg);
             overflow: hidden;
-            color: #fff;
-            background:
-                linear-gradient(115deg, rgba(6, 35, 58, .98) 0%, rgba(10, 93, 119, .95) 60%, rgba(45, 192, 211, .82) 100%);
         }
 
-        .hero::before {
-            position: absolute;
-            z-index: 1;
-            inset: 0;
-            content: "";
-            pointer-events: none;
-            background:
-                linear-gradient(90deg, rgba(4, 25, 43, .58) 0%, rgba(5, 42, 63, .34) 49%, rgba(5, 58, 75, .04) 100%),
-                linear-gradient(180deg, rgba(3, 22, 38, .08), rgba(7, 70, 89, .20));
-        }
-
-        .hero-banner {
-            position: absolute;
-            z-index: 0;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            object-position: center;
-            opacity: .96;
-            filter: saturate(.96) contrast(.98);
-        }
-
-        .circuit-grid {
-            position: absolute;
-            z-index: 1;
-            inset: 0;
-            opacity: .14;
-            background-image:
-                linear-gradient(rgba(113, 237, 246, .24) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(113, 237, 246, .24) 1px, transparent 1px);
-            background-size: 32px 32px;
-            transform: perspective(420px) rotateX(56deg) scale(1.35) translateY(72px);
-            transform-origin: bottom;
-        }
-
-        .sonar {
-            position: absolute;
-            z-index: 1;
-            right: 20px;
-            top: 38px;
-            width: 228px;
-            height: 228px;
-            border: 1px solid rgba(137, 245, 255, .28);
-            border-radius: 50%;
-            box-shadow:
-                0 0 0 28px rgba(117, 235, 246, .05),
-                0 0 0 58px rgba(117, 235, 246, .04);
-        }
-
-        .bubble, .bubble::before, .bubble::after {
-            position: absolute;
-            z-index: 1;
-            display: block;
-            border: 1px solid rgba(205, 252, 255, .58);
-            border-radius: 50%;
-            content: "";
-        }
-
-        .bubble { left: 34px; top: 44px; width: 10px; height: 10px; }
-        .bubble::before { left: 18px; top: 25px; width: 6px; height: 6px; }
-        .bubble::after { left: -12px; top: 46px; width: 16px; height: 16px; }
-
-        .system-bar {
+        .creator-block {
             position: relative;
-            z-index: 4;
-            height: 42px;
-            padding: 0 22px;
+            z-index: 2;
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid rgba(166, 246, 255, .26);
-            background: rgba(2, 21, 37, .20);
-            font-family: Consolas, "SFMono-Regular", monospace;
-            letter-spacing: 1.4px;
+            gap: 14px;
+            min-width: 0;
+            flex: 1;
+            padding-right: 108px;
         }
 
-        .system-name {
-            font-size: 12px;
-            font-weight: 700;
-            color: var(--ice);
-        }
-
-        .status {
-            display: flex;
-            gap: 7px;
-            align-items: center;
-            font-size: 10px;
-            color: #9dfff5;
-        }
-
-        .status::before {
-            content: "";
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #71ffcf;
-            box-shadow: 0 0 10px #71ffcf;
-        }
-
-        .identity {
+        .avatar-box {
             position: relative;
-            z-index: 3;
-            width: 100%;
-            padding: 22px 26px 46px;
-        }
-
-        .profile-row {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-        }
-
-        .avatar-shell {
-            position: relative;
-            width: 96px;
-            height: 96px;
-            flex: 0 0 96px;
-            padding: 5px;
-            border: 1px solid rgba(173, 248, 255, .85);
-            border-radius: 28px 28px 28px 9px;
-            background: rgba(229, 253, 255, .16);
-            box-shadow: 0 8px 24px rgba(0, 13, 38, .32);
+            width: 58px;
+            height: 58px;
+            flex: 0 0 58px;
         }
 
         .avatar {
+            display: block;
             width: 100%;
             height: 100%;
-            border-radius: 23px 23px 23px 6px;
+            border-radius: 50%;
             object-fit: cover;
-            background: rgba(255, 255, 255, .84);
+            border: 2px solid #fff;
+            box-shadow: 0 0 0 1px #cfe0ef;
+            background: #e9f2f9;
         }
 
         .pendant {
             position: absolute;
-            inset: -14%;
-            width: 128%;
-            height: 128%;
+            inset: -16%;
+            width: 132%;
+            height: 132%;
             pointer-events: none;
         }
 
-        .profile-copy { min-width: 0; }
+        .creator-info {
+            min-width: 0;
+            flex: 1;
+        }
 
-        .eyebrow {
-            margin-bottom: 4px;
-            color: #a5f8ff;
-            font-family: Consolas, monospace;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 1.6px;
+        .creator-name-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
         .user-name {
-            max-width: 500px;
             overflow: hidden;
-            color: #fff;
-            font-size: 24px;
+            color: var(--ink);
+            font-size: 19px;
             font-weight: 800;
-            line-height: 1.2;
+            line-height: 1.25;
+            letter-spacing: -.01em;
             text-overflow: ellipsis;
             white-space: nowrap;
-            text-shadow: 0 2px 14px rgba(5, 30, 51, .4);
         }
 
-        .uid {
-            display: inline-block;
-            margin-top: 7px;
-            padding: 3px 9px;
-            border: 1px solid rgba(156, 243, 251, .42);
-            border-radius: 999px;
-            background: rgba(2, 28, 47, .3);
-            color: #c8fbff;
-            font-family: Consolas, monospace;
-            font-size: 10px;
-            letter-spacing: .8px;
-        }
-
-        .hero-title {
-            max-width: 610px;
-            margin-top: 16px;
-            padding: 10px 14px;
-            border-left: 3px solid var(--coral);
-            border-radius: 3px 12px 12px 3px;
-            background: linear-gradient(90deg, rgba(3, 24, 42, .54), rgba(5, 65, 83, .2));
-            color: #f5fdff;
-            font-size: 16px;
+        .type-tag {
+            display: inline-flex;
+            align-items: center;
+            flex: 0 0 auto;
+            padding: 2px 7px;
+            border-radius: 4px;
+            background: var(--cerulean-soft);
+            color: var(--cerulean-deep);
+            font-size: 11px;
             font-weight: 700;
-            line-height: 1.45;
+            line-height: 1.3;
         }
 
-        .wave {
-            position: absolute;
-            z-index: 3;
-            right: -50px;
-            bottom: -32px;
-            left: -30px;
-            height: 70px;
-            border-radius: 50% 46% 0 0;
-            background: rgba(230, 253, 255, .2);
-            transform: rotate(-2deg);
+        .type-tag.is-live {
+            gap: 4px;
+            background: var(--crimson);
+            color: #fff;
         }
 
-        .wave::after {
+        .type-tag.is-live::before {
             content: "";
-            position: absolute;
-            inset: 22px -20px -20px;
-            border-radius: 48% 52% 0 0;
-            background: #f7feff;
-            transform: rotate(3deg);
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: #fff;
         }
 
+        .creator-meta {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px 10px;
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .meta-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .meta-item strong {
+            color: var(--ink-soft);
+            font-family: var(--font-num);
+            font-weight: 700;
+        }
+
+        .meta-dot {
+            color: #c6d6e6;
+        }
+
+        .meta-watching {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: var(--crimson-deep);
+            font-size: 12px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .meta-watching::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--crimson);
+        }
+
+        .chibi-wrap {
+            position: absolute;
+            z-index: 1;
+            right: 20px;
+            bottom: 3px;
+            height: 92px;
+            display: flex;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+
+        .chibi-img {
+            display: block;
+            height: 90px;
+            width: auto;
+            object-fit: contain;
+        }
+
+        /* ==================== CONTENT ==================== */
         .content {
             position: relative;
-            z-index: 4;
-            margin-top: -2px;
-            padding: 16px 28px 25px;
-            background:
-                radial-gradient(circle at 94% 4%, rgba(80, 225, 238, .14), transparent 20%),
-                linear-gradient(180deg, #f8feff, #eef9fb);
+            padding: 18px 24px 22px;
+            background: var(--surface);
         }
 
-        .content-heading {
+        .card-title {
+            margin: 0 0 12px;
+            color: var(--ink);
+            font-size: 20px;
+            font-weight: 800;
+            line-height: 1.42;
+            letter-spacing: -.015em;
+            overflow-wrap: anywhere;
+        }
+
+        /* ==================== VIDEO SHOWCASE ==================== */
+        .honor-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            margin: -2px 0 14px;
+        }
+
+        .honor-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border: 1px solid rgba(217, 134, 24, .22);
+            border-left: 2.5px solid #de8a14;
+            border-radius: 4px;
+            background: #fffaf0;
+            color: #965206;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .honor-chip::before {
+            content: "★";
+            font-size: 10px;
+            color: #de8a14;
+        }
+
+        .video-showcase {
+            overflow: hidden;
+            border: 1px solid var(--sky-line);
+            border-radius: 12px;
+            background: #fff;
+        }
+
+        .showcase-cover {
+            position: relative;
+            width: 100%;
+            background: #edf4f9;
+            line-height: 0;
+        }
+
+        .showcase-cover img {
+            display: block;
+            width: 100%;
+            height: auto;
+            object-fit: cover;
+        }
+
+        .telemetry-dock {
+            display: flex;
+            align-items: stretch;
+            border-top: 1px solid var(--line);
+            background: #fff;
+        }
+
+        /* ==================== 左侧：结构化视频数据面板 ==================== */
+        .dock-stats {
+            flex: 1 1 52%;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+        }
+
+        .stats-section-title {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 13px;
+            margin-bottom: 9px;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .4px;
         }
 
-        .type-chip {
-            display: inline-flex;
+        .stat-strip {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .stat-col {
+            padding: 9px 10px;
+            border: 1px solid #e7eff7;
+            border-radius: 8px;
+            background: #f8fbfd;
+        }
+
+        .stat-label {
+            margin-bottom: 4px;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .stat-value {
+            color: var(--ink);
+            font-family: var(--font-num);
+            font-size: 19px;
+            font-weight: 800;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -.02em;
+            white-space: nowrap;
+        }
+
+        .stat-unit {
+            margin-left: 1.5px;
+            color: var(--cerulean);
+            font-family: var(--font-sans);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .ratio-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .ratio-row {
+            display: flex;
             align-items: center;
-            gap: 7px;
-            padding: 6px 11px;
-            border: 1px solid rgba(10, 137, 161, .18);
-            border-radius: 999px;
-            background: #dff9fb;
-            color: #087b92;
+            gap: 10px;
+        }
+
+        .ratio-name {
+            flex: 0 0 42px;
+            color: var(--muted);
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+
+        .ratio-track {
+            flex: 1;
+            height: 6px;
+            overflow: hidden;
+            border-radius: 3px;
+            background: #e9f1f8;
+        }
+
+        .ratio-fill {
+            height: 100%;
+            border-radius: 3px;
+            background: var(--cerulean);
+        }
+
+        .ratio-fill.is-coin {
+            background: #22a06b;
+        }
+
+        .ratio-val {
+            flex: 0 0 42px;
+            text-align: right;
+            color: var(--ink-soft);
+            font-family: var(--font-num);
+            font-size: 12px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .atri-note {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 11px;
+            border-top: 1px solid #e9f0f7;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .atri-note-tag {
+            flex: 0 0 auto;
+            color: var(--muted);
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+
+        .atri-c1 { color: #c68652; font-weight: 800; }
+        .atri-c2 { color: #1082b8; font-weight: 800; }
+        .atri-c3 { color: #df4455; font-weight: 800; }
+
+        .atri-note-text {
+            min-width: 0;
+            overflow: hidden;
+            color: var(--ink);
+            font-size: 12.5px;
+            font-weight: 700;
+            text-align: right;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* ==================== 右侧：复刻中国能效标识 ==================== */
+        .dock-verdict {
+            flex: 0 0 48%;
+            display: flex;
+            align-items: stretch;
+            padding: 12px 14px;
+            border-left: 1px solid var(--line);
+            background: #f5f9fc;
+        }
+
+        .energy-plaque {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 10px 8px 8px;
+            border-radius: 10px;
+            background: #0f82b8;
+            color: #fff;
+        }
+
+        .energy-header {
+            text-align: center;
+            margin-bottom: 6px;
+        }
+
+        .energy-main-title {
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            line-height: 1.15;
+            color: #fff;
+        }
+
+        .energy-specs {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 0 6px 8px;
+        }
+
+        .energy-spec-line {
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 10.5px;
+            line-height: 1.2;
+        }
+
+        .energy-spec-key {
+            flex: 0 0 auto;
+            color: rgba(255, 255, 255, .92);
+            font-weight: 600;
+            letter-spacing: .5px;
+        }
+
+        .energy-spec-val {
+            flex: 1;
+            text-align: right;
+            padding-bottom: 2px;
+            border-bottom: 1px solid rgba(255, 255, 255, .72);
+            color: #fff;
+            font-family: var(--font-num);
             font-size: 11px;
             font-weight: 800;
             letter-spacing: .4px;
         }
 
-        .type-chip::before {
-            content: "";
-            width: 6px;
-            height: 6px;
-            border-radius: 2px;
-            background: var(--coral);
-            transform: rotate(45deg);
+        .energy-panel {
+            flex: 1;
+            position: relative;
+            padding: 8px 8px 8px 9px;
+            border-radius: 6px;
+            background: #f2f4f7;
+            color: #1a2230;
         }
 
-        .atri-quote {
-            color: #75a0af;
-            font-size: 11px;
-            font-weight: 700;
+        .energy-chart {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 4px 62px 4px 0;
         }
 
+        .energy-row {
+            display: flex;
+            align-items: center;
+            height: 18px;
+            gap: 7px;
+        }
+
+        .energy-axis {
+            flex: 0 0 34px;
+            color: #1f2937;
+            font-size: 10px;
+            font-weight: 800;
+            text-align: justify;
+            text-align-last: justify;
+            line-height: 1;
+        }
+
+        .energy-bar-slot {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+        }
+
+        .energy-bar {
+            height: 17px;
+            padding-right: 11px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            color: #fff;
+            font-family: var(--font-num);
+            font-size: 12px;
+            font-weight: 900;
+            line-height: 1;
+            clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
+        }
+
+        .energy-bar.lv-1 { width: 46%; background: #2c6b43; }
+        .energy-bar.lv-2 { width: 59%; background: #6ca934; }
+        .energy-bar.lv-3 { width: 72%; background: #ece400; color: #544b00; }
+        .energy-bar.lv-4 { width: 86%; background: #e88e24; }
+        .energy-bar.lv-5 { width: 100%; background: #d62822; }
+
+        /* 右侧同色大号左指等级箭头（复刻国标能效标识） */
+        .energy-big-badge {
+            position: absolute;
+            right: 0;
+            width: 56px;
+            height: 30px;
+            transform: translateY(-50%);
+            display: inline-flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 1px;
+            padding: 3px 3px 0 11px;
+            color: #fff;
+            clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%);
+        }
+
+        .energy-big-badge .lv-num {
+            font-family: var(--font-num);
+            font-size: 21px;
+            font-weight: 900;
+            line-height: 1;
+        }
+
+        .energy-big-badge .lv-unit {
+            font-size: 10.5px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .energy-big-badge.lv-1 { background: #2c6b43; }
+        .energy-big-badge.lv-2 { background: #6ca934; }
+        .energy-big-badge.lv-3 { background: #ece400; color: #544b00; }
+        .energy-big-badge.lv-4 { background: #e88e24; }
+        .energy-big-badge.lv-5 { background: #d62822; }
+
+        .video-extra {
+            margin-top: 12px;
+        }
+
+        /* ==================== TEXT BODY ==================== */
         .text-body {
             color: var(--ink);
-            font-size: 16px;
-            line-height: 1.72;
+            font-size: 15.5px;
+            line-height: 1.75;
             overflow-wrap: anywhere;
         }
 
         .text-body img, .forward-text img {
-            max-height: 24px;
+            max-height: 22px;
             margin: 0 2px;
             vertical-align: text-bottom;
         }
 
         .text-body a, .forward-text a {
-            padding: 0 3px;
+            padding: 1px 5px;
             border-radius: 4px;
-            color: #0788a3;
-            background: rgba(72, 228, 242, .12);
+            color: var(--cerulean-deep);
+            background: var(--cerulean-soft);
             font-weight: 600;
             text-decoration: none;
         }
 
-        .summary {
-            margin-top: 14px;
-            padding: 12px 15px;
-            border: 1px solid rgba(24, 154, 176, .15);
-            border-radius: 14px;
-            background: rgba(210, 248, 251, .54);
-            color: #376579;
-            font-size: 13px;
-            line-height: 1.6;
-        }
-
-        .summary::before {
-            content: "ATRI ANALYSIS";
-            display: block;
-            margin-bottom: 5px;
-            color: #0b8ca2;
-            font-family: Consolas, monospace;
-            font-size: 9px;
-            font-weight: 800;
-            letter-spacing: 1.2px;
-        }
-
+        /* ==================== GALLERY ==================== */
         .gallery {
-            display: flex;
-            flex-direction: column;
+            display: grid;
+            grid-template-columns: 1fr;
             gap: 10px;
-            margin-top: 17px;
+            margin-top: 14px;
+        }
+
+        .gallery.grid-2 {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .gallery.grid-3 {
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
         }
 
         .media-frame {
             position: relative;
             overflow: hidden;
-            padding: 5px;
-            border: 1px solid rgba(15, 147, 171, .18);
-            border-radius: 18px;
-            background: rgba(255, 255, 255, .82);
-            box-shadow: 0 8px 24px rgba(9, 62, 85, .09);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: #edf4f9;
             line-height: 0;
         }
 
@@ -391,194 +656,378 @@
             display: block;
             width: 100%;
             height: auto;
-            border-radius: 13px;
             object-fit: contain;
         }
 
+        .gallery.grid-2 .media-frame img {
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+        }
+
+        .gallery.grid-3 .media-frame img {
+            aspect-ratio: 1 / 1;
+            object-fit: cover;
+        }
+
+        /* ==================== FORWARD CARD ==================== */
         .forward-card {
             position: relative;
-            margin-top: 17px;
+            margin-top: 14px;
             overflow: hidden;
-            padding: 17px;
-            border: 1px solid rgba(22, 126, 151, .18);
-            border-radius: 18px;
-            background:
-                linear-gradient(135deg, rgba(225, 249, 252, .92), rgba(255, 255, 255, .95));
+            padding: 14px 16px;
+            border: 1px solid var(--line);
+            border-left: 3px solid var(--cerulean);
+            border-radius: 10px;
+            background: #f8fbfd;
         }
 
         .forward-card::before {
-            content: "FORWARDED MEMORY";
+            content: "转发原文";
             position: absolute;
-            top: 12px;
-            right: 15px;
-            color: rgba(24, 111, 133, .42);
-            font-family: Consolas, monospace;
-            font-size: 8px;
-            font-weight: 800;
-            letter-spacing: 1px;
+            top: 14px;
+            right: 16px;
+            color: var(--subtle);
+            font-size: 11px;
+            font-weight: 700;
         }
 
         .forward-user {
             display: flex;
             align-items: center;
-            gap: 9px;
-            min-height: 30px;
-            margin-bottom: 10px;
-            padding-right: 130px;
-            color: #0b8097;
+            gap: 8px;
+            min-height: 28px;
+            margin-bottom: 8px;
+            padding-right: 68px;
+            color: var(--cerulean-deep);
             font-size: 14px;
             font-weight: 800;
         }
 
         .forward-avatar {
-            width: 30px;
-            height: 30px;
-            border: 2px solid #fff;
-            border-radius: 10px 10px 10px 3px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
             object-fit: cover;
-            box-shadow: 0 3px 10px rgba(7, 74, 100, .16);
+            border: 1px solid var(--line);
         }
 
         .forward-title {
-            margin-bottom: 8px;
-            color: #173d55;
-            font-size: 16px;
+            margin-bottom: 6px;
+            color: var(--ink);
+            font-size: 15.5px;
             font-weight: 800;
-            line-height: 1.45;
+            line-height: 1.44;
         }
 
         .forward-text {
-            color: #466d7e;
+            color: var(--ink-soft);
             font-size: 14px;
-            line-height: 1.65;
+            line-height: 1.68;
             overflow-wrap: anywhere;
         }
 
+        /* ==================== SOURCE / QR ==================== */
         .source-row {
             display: flex;
             align-items: center;
-            gap: 10px;
-            margin-top: 17px;
-            padding-top: 13px;
-            border-top: 1px dashed rgba(44, 142, 160, .22);
+            gap: 13px;
+            margin-top: 16px;
+            padding: 10px 14px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: #f8fbfd;
         }
 
         .qr-shell {
-            width: 67px;
-            height: 67px;
-            flex: 0 0 67px;
-            padding: 4px;
-            border: 1px solid rgba(25, 133, 155, .18);
-            border-radius: 12px;
+            width: 60px;
+            height: 60px;
+            flex: 0 0 60px;
+            padding: 3px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
             background: #fff;
-            box-shadow: 0 5px 15px rgba(7, 67, 88, .12);
         }
 
         .qr-shell img {
+            display: block;
             width: 100%;
             height: 100%;
-            border-radius: 8px;
             object-fit: contain;
         }
 
-        .source-copy { min-width: 0; }
+        .source-copy {
+            min-width: 0;
+            flex: 1;
+        }
 
         .source-label {
-            margin-bottom: 4px;
-            color: #0b8298;
-            font-family: Consolas, monospace;
-            font-size: 9px;
-            font-weight: 800;
-            letter-spacing: 1.2px;
+            margin-bottom: 3px;
+            color: var(--ink-soft);
+            font-size: 12px;
+            font-weight: 700;
         }
 
         .source-url {
-            max-width: 540px;
-            color: #6b8d9c;
+            color: var(--muted);
+            font-family: var(--font-num);
             font-size: 11px;
-            line-height: 1.4;
+            line-height: 1.45;
             overflow-wrap: anywhere;
         }
-
-        .footer {
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 15px 24px;
-            border-top: 1px solid rgba(141, 225, 234, .18);
-            color: #bdeef2;
-            background: linear-gradient(100deg, #08253b, #07556a);
-        }
-
-        .footer-brand {
-            font-family: Consolas, monospace;
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 1.3px;
-        }
-
-        .performance {
-            color: #fff;
-            font-size: 13px;
-            font-weight: 800;
-        }
-
-        .performance span { color: var(--coral); }
     </style>
 </head>
 <body>
+    {%- macro format_num(raw_val) -%}
+        {%- set s = raw_val | string | trim -%}
+        {%- if s.isdigit() -%}
+            {%- set n = s | int -%}
+            {%- if n >= 100000000 -%}
+                {{ "%.1f" | format(n / 100000000) }}<span class="stat-unit">亿</span>
+            {%- elif n >= 10000 -%}
+                {{ "%.1f" | format(n / 10000) }}<span class="stat-unit">万</span>
+            {%- else -%}
+                {{ "{:,}".format(n) }}
+            {%- endif -%}
+        {%- else -%}
+            {{ s }}
+        {%- endif -%}
+    {%- endmacro -%}
+
+    {%- macro format_compact(raw_val) -%}
+        {%- set s = raw_val | string | trim -%}
+        {%- if s.isdigit() -%}
+            {%- set n = s | int -%}
+            {%- if n >= 100000000 -%}
+                {{ "%.1f" | format(n / 100000000) }}亿
+            {%- elif n >= 10000 -%}
+                {{ "%.1f" | format(n / 10000) }}万
+            {%- else -%}
+                {{ "{:,}".format(n) }}
+            {%- endif -%}
+        {%- else -%}
+            {{ s }}
+        {%- endif -%}
+    {%- endmacro -%}
+
+    {# 识别结构化视频解析文本（来自 _send_video_card）与直播/订阅卡片 #}
+    {%- set raw_text = text | default('') -%}
+    {%- set is_video_parse = (not type) and ('UP 主:' in raw_text) and ('播放量:' in raw_text) -%}
+    {%- set is_live_on = (not type) and (('开播了' in raw_text) or ('正在直播' in raw_text)) -%}
+    {%- set is_live_off = (not type) and ('下播了' in raw_text) -%}
+    {%- set is_sub_ok = (not type) and ('订阅成功' in raw_text) -%}
+
+    {%- set ns = namespace(up='', view='', like='', coin='', online='', extra=[]) -%}
+    {%- if is_video_parse -%}
+        {%- for seg in raw_text.split('<br>') -%}
+            {%- set item = seg | trim -%}
+            {%- if item.startswith('UP 主:') -%}
+                {%- set ns.up = item[5:] | trim -%}
+            {%- elif item.startswith('播放量:') -%}
+                {%- set ns.view = item[4:] | trim -%}
+            {%- elif item.startswith('点赞:') -%}
+                {%- set ns.like = item[3:] | trim -%}
+            {%- elif item.startswith('投币:') -%}
+                {%- set ns.coin = item[3:] | trim -%}
+            {%- elif '正在观看' in item -%}
+                {%- set ns.online = item | replace('总共 ', '') | replace('总共', '') | replace('正在观看', '在看') | trim -%}
+            {%- elif item -%}
+                {%- set _ = ns.extra.append(item) -%}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- endif -%}
+
+    {%- set live_name = '' -%}
+    {%- if (is_live_on or is_live_off) and ('「' in raw_text) and ('」' in raw_text) -%}
+        {%- set live_name = raw_text.split('「', 1)[1].split('」', 1)[0] | trim -%}
+    {%- endif -%}
+
+    {%- set display_name = ns.up if (is_video_parse and ns.up and (name | default('') in ['', 'AstrBot'])) else (live_name if (live_name and (name | default('') in ['', 'AstrBot'])) else (name | default('AstrBot'))) -%}
+    {%- set display_avatar = avatar if avatar else (bot_avatar if bot_avatar is defined and bot_avatar else '/assets/Astrbot.png') -%}
+    {%- set has_fans = fans is defined and fans is not none and (fans | string | trim) != '' -%}
+    {%- set img_count = image_urls | length if image_urls else 0 -%}
+    {%- set gallery_cls = 'grid-2' if img_count in [2, 4] else ('grid-3' if img_count >= 3 else '') -%}
+
+    {%- if type == "DYNAMIC_TYPE_AV" -%}
+        {%- set card_tag = "视频投稿" -%}
+    {%- elif type == "DYNAMIC_TYPE_ARTICLE" -%}
+        {%- set card_tag = "专栏" -%}
+    {%- elif type == "DYNAMIC_TYPE_FORWARD" -%}
+        {%- set card_tag = "转发" -%}
+    {%- elif type == "DYNAMIC_TYPE_DRAW" -%}
+        {%- set card_tag = "图文动态" -%}
+    {%- elif type == "DYNAMIC_TYPE_WORD" -%}
+        {%- set card_tag = "动态" -%}
+    {%- elif is_video_parse -%}
+        {%- set card_tag = "视频速览" -%}
+    {%- elif is_live_on -%}
+        {%- set card_tag = "直播中" -%}
+    {%- elif is_live_off -%}
+        {%- set card_tag = "已下播" -%}
+    {%- elif is_sub_ok -%}
+        {%- set card_tag = "订阅成功" -%}
+    {%- else -%}
+        {%- set card_tag = "动态" -%}
+    {%- endif -%}
+
     <article class="card">
-        <header class="hero">
-            {% set hero_image = atri_banner if atri_banner is defined and atri_banner else banner %}
-            {% if hero_image %}<img class="hero-banner" src="{{ hero_image }}" alt="ATRI card banner">{% endif %}
-            <div class="circuit-grid"></div>
-            <div class="sonar"></div>
-            <div class="bubble"></div>
+        <div class="top-accent"></div>
 
-            <div class="system-bar">
-                <span class="system-name">ATRI // HUMANOID INTERFACE</span>
-                <span class="status">SYSTEM ONLINE</span>
-            </div>
-
-            <div class="identity">
-                <div class="profile-row">
-                    <div class="avatar-shell">
-                        {% set card_avatar = bot_avatar if bot_avatar is defined and bot_avatar else '/assets/Astrbot.png' %}
-                        <img class="avatar" src="{{ card_avatar }}" alt="bot avatar">
-                    </div>
-                    <div class="profile-copy">
-                        <div class="eyebrow">INFORMATION SOURCE</div>
-                        <div class="user-name">{{ name | default('AstrBot') }}</div>
-                        {% if uid %}<span class="uid">UID // {{ uid }}</span>{% endif %}
-                    </div>
+        <header class="flat-header">
+            <div class="creator-block">
+                <div class="avatar-box">
+                    <img class="avatar" src="{{ display_avatar }}" alt="UP主头像">
+                    {% if pendant %}<img class="pendant" src="{{ pendant }}" alt="头像挂件">{% endif %}
                 </div>
-                {% if title %}<div class="hero-title">{{ title }}</div>{% endif %}
+                <div class="creator-info">
+                    <div class="creator-name-row">
+                        <span class="user-name">{{ display_name }}</span>
+                        <span class="type-tag {% if is_live_on %}is-live{% endif %}">{{ card_tag }}</span>
+                    </div>
+                    {% if uid or has_fans or (is_video_parse and ns.online) %}
+                    <div class="creator-meta">
+                        {% if uid %}<span class="meta-item">UID <strong>{{ uid }}</strong></span>{% endif %}
+                        {% if uid and has_fans %}<span class="meta-dot">·</span>{% endif %}
+                        {% if has_fans %}<span class="meta-item"><strong>{{ format_compact(fans) }}</strong> 粉丝</span>{% endif %}
+                        {% if (uid or has_fans) and (is_video_parse and ns.online) %}<span class="meta-dot">·</span>{% endif %}
+                        {% if is_video_parse and ns.online %}<span class="meta-watching">{{ ns.online }}</span>{% endif %}
+                    </div>
+                    {% endif %}
+                </div>
             </div>
 
-            <div class="wave"></div>
+            {% if atri_chibi is defined and atri_chibi %}
+            <div class="chibi-wrap">
+                <img class="chibi-img" src="{{ atri_chibi }}" alt="亚托莉">
+            </div>
+            {% endif %}
         </header>
 
         <main class="content">
-            <div class="content-heading">
-                <span class="type-chip">
-                    {% if type == "DYNAMIC_TYPE_AV" %}视频投稿
-                    {% elif type == "DYNAMIC_TYPE_ARTICLE" %}专栏更新
-                    {% elif type == "DYNAMIC_TYPE_FORWARD" %}转发动态
-                    {% elif type == "DYNAMIC_TYPE_DRAW" %}图文动态
-                    {% elif type == "DYNAMIC_TYPE_WORD" %}文字动态
-                    {% else %}信息记录{% endif %}
-                </span>
-                <span class="atri-quote">Powered By 高性能亚托莉</span>
+            {% if title %}<h1 class="card-title">{{ title }}</h1>{% endif %}
+
+            {% if is_video_parse %}
+            {% if recommendation and recommendation.honors %}
+            <div class="honor-row">
+                {% for honor in recommendation.honors %}
+                <span class="honor-chip">{{ honor }}</span>
+                {% endfor %}
             </div>
+            {% endif %}
 
-            {% if text %}<div class="text-body">{{ text | safe | trim }}</div>{% endif %}
-            {% if summary %}<div class="summary">{{ summary | safe }}</div>{% endif %}
+            <section class="video-showcase">
+                {% if image_urls %}
+                <div class="showcase-cover">
+                    <img src="{{ image_urls[0] }}" alt="视频封面">
+                </div>
+                {% endif %}
 
-            {% if image_urls and not forward %}
-            <div class="gallery">
+                <div class="telemetry-dock">
+                    <div class="dock-stats">
+                        <div>
+                            <div class="stats-section-title">
+                                <span>视频数据概览</span>
+                            </div>
+                            <div class="stat-strip">
+                                <div class="stat-col">
+                                    <div class="stat-label">播放量</div>
+                                    <div class="stat-value">{{ format_num(ns.view) }}</div>
+                                </div>
+                                <div class="stat-col">
+                                    <div class="stat-label">点赞数</div>
+                                    <div class="stat-value">{{ format_num(ns.like) }}</div>
+                                </div>
+                                <div class="stat-col">
+                                    <div class="stat-label">投币数</div>
+                                    <div class="stat-value">{{ format_num(ns.coin) }}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {% if recommendation %}
+                        {% set like_pct = (recommendation.like_rate_text | replace('%', '') | float) %}
+                        {% set coin_pct = (recommendation.coin_rate_text | replace('%', '') | float) %}
+                        {% set like_bar_w = [100, [4, (like_pct / 15.0 * 100)] | max] | min | round(1) %}
+                        {% set coin_bar_w = [100, [4, (coin_pct / 8.0 * 100)] | max] | min | round(1) %}
+                        <div class="ratio-list">
+                            <div class="ratio-row">
+                                <span class="ratio-name">赞播比</span>
+                                <div class="ratio-track">
+                                    <div class="ratio-fill" style="width: {{ like_bar_w }}%;"></div>
+                                </div>
+                                <span class="ratio-val">{{ recommendation.like_rate_text }}</span>
+                            </div>
+                            <div class="ratio-row">
+                                <span class="ratio-name">币播比</span>
+                                <div class="ratio-track">
+                                    <div class="ratio-fill is-coin" style="width: {{ coin_bar_w }}%;"></div>
+                                </div>
+                                <span class="ratio-val">{{ recommendation.coin_rate_text }}</span>
+                            </div>
+                        </div>
+
+                        {% if recommendation.comment %}
+                        <div class="atri-note">
+                            <span class="atri-note-tag"><span class="atri-c1">亚</span><span class="atri-c2">托</span><span class="atri-c3">莉</span>简评</span>
+                            <span class="atri-note-text">{{ recommendation.comment }}</span>
+                        </div>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+
+                    {% if recommendation %}
+                    {% set rec_lv = recommendation.level | default(3) | int %}
+                    {% set badge_top = 13 + (rec_lv - 1) * 22 %}
+                    <div class="dock-verdict">
+                        <div class="energy-plaque">
+                            <div class="energy-header">
+                                <div class="energy-main-title">亚托莉推荐力标识</div>
+                            </div>
+                            <div class="energy-specs">
+                                <div class="energy-spec-line">
+                                    <span class="energy-spec-key">推荐指数</span>
+                                    <span class="energy-spec-val">{{ recommendation.score_text }} 分</span>
+                                </div>
+                                <div class="energy-spec-line">
+                                    <span class="energy-spec-key">综合评定</span>
+                                    <span class="energy-spec-val">{{ recommendation.label }}</span>
+                                </div>
+                            </div>
+                            <div class="energy-panel">
+                                <div class="energy-chart">
+                                    {% for lv in [1, 2, 3, 4, 5] %}
+                                    <div class="energy-row">
+                                        <span class="energy-axis">
+                                            {% if lv == 1 %}推荐高{% elif lv == 3 %}中等{% elif lv == 5 %}推荐低{% endif %}
+                                        </span>
+                                        <div class="energy-bar-slot">
+                                            <span class="energy-bar lv-{{ lv }}">{{ lv }}</span>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                    <div class="energy-big-badge lv-{{ rec_lv }}" style="top: {{ badge_top }}px;">
+                                        <span class="lv-num">{{ rec_lv }}</span><span class="lv-unit">级</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            {% if ns.extra %}
+            <div class="text-body video-extra">{{ ns.extra | join('<br>') | safe }}</div>
+            {% endif %}
+            {% elif text %}
+            <div class="text-body">{{ text | safe | trim }}</div>
+            {% elif summary %}
+            <div class="text-body">{{ summary | e }}</div>
+            {% endif %}
+
+            {% if image_urls and not forward and not is_video_parse %}
+            <div class="gallery {{ gallery_cls }}">
                 {% for img_url in image_urls %}
-                <div class="media-frame"><img src="{{ img_url }}" alt="dynamic image"></div>
+                <div class="media-frame"><img src="{{ img_url }}" alt="动态配图"></div>
                 {% endfor %}
             </div>
             {% endif %}
@@ -586,15 +1035,17 @@
             {% if forward %}
             <section class="forward-card">
                 <div class="forward-user">
-                    {% if forward.avatar %}<img class="forward-avatar" src="{{ forward.avatar }}" alt="avatar">{% endif %}
+                    {% if forward.avatar %}<img class="forward-avatar" src="{{ forward.avatar }}" alt="原动态作者头像">{% endif %}
                     <span>@{{ forward.name | default('用户') }}</span>
                 </div>
                 {% if forward.title %}<div class="forward-title">{{ forward.title }}</div>{% endif %}
                 {% if forward.text %}<div class="forward-text">{{ forward.text | safe }}</div>{% endif %}
                 {% if forward.image_urls %}
-                <div class="gallery">
+                {% set fwd_count = forward.image_urls | length %}
+                {% set fwd_cls = 'grid-2' if fwd_count in [2, 4] else ('grid-3' if fwd_count >= 3 else '') %}
+                <div class="gallery {{ fwd_cls }}">
                     {% for img_url in forward.image_urls %}
-                    <div class="media-frame"><img src="{{ img_url }}" alt="forward image"></div>
+                    <div class="media-frame"><img src="{{ img_url }}" alt="转发配图"></div>
                     {% endfor %}
                 </div>
                 {% endif %}
@@ -603,19 +1054,14 @@
 
             {% if qrcode or url %}
             <div class="source-row">
-                {% if qrcode %}<div class="qr-shell"><img src="{{ qrcode }}" alt="QR code"></div>{% endif %}
+                {% if qrcode %}<div class="qr-shell"><img src="{{ qrcode }}" alt="二维码"></div>{% endif %}
                 <div class="source-copy">
-                    <div class="source-label">SOURCE COORDINATES</div>
-                    {% if url %}<div class="source-url">{{ url }}</div>{% else %}<div class="source-url">扫描二维码查看原始内容</div>{% endif %}
+                    <div class="source-label">扫码查看原内容</div>
+                    {% if url %}<div class="source-url">{{ url }}</div>{% endif %}
                 </div>
             </div>
             {% endif %}
         </main>
-
-        <footer class="footer">
-            <span class="footer-brand">YHN-04B-009 // ATRI</span>
-            <span class="performance">高性能ですから！</span>
-        </footer>
     </article>
 </body>
 </html>

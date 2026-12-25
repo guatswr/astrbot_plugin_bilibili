@@ -860,10 +860,13 @@ class DynamicListener:
         """
         room_id = int(live_room.get("room_id", 0) or 0)
         link = f"https://live.bilibili.com/{room_id}"
+        face = str(live_room.get("face", "") or "")
+        uid_str = str(live_room.get("uid", "") or "")
         return RenderPayload(
             banner=image_to_base64(BANNER_PATH),
+            uid=uid_str,
             name="AstrBot",
-            avatar=image_to_base64(self.logo_path_provider()),
+            avatar=face or image_to_base64(self.logo_path_provider()),
             title=str(live_room.get("title", "Unknown") or "Unknown"),
             url=link,
             qrcode=create_qrcode(link),

@@ -54,6 +54,7 @@ from .core.utils import (
     is_valid_umo,
     parse_bilibili_uid,
 )
+from .core.video_score import evaluate_video_recommendation, extract_video_honors
 from .services.dispatcher import SubscriptionNotificationDispatcher
 from .services.listener import DynamicListener
 from .services.logo_service import LogoService
@@ -690,18 +691,33 @@ class Main(Star):
 
         info = video_data["info"]
         online = video_data["online"]
+        owner = info.get("owner") or {}
+        stat = info.get("stat") or {}
+        owner_uid = str(owner.get("mid") or "")
+        owner_face = str(owner.get("face") or "")
+        follower = video_data.get("follower")
+        recommendation = evaluate_video_recommendation(
+            view=stat.get("view", 0),
+            like=stat.get("like", 0),
+            coin=stat.get("coin", 0),
+            honors=extract_video_honors(info),
+            duration=info.get("duration"),
+        )
         payload = RenderPayload(
+            uid=owner_uid,
             name="AstrBot",
-            avatar=image_to_base64(self.logo_service.get_active_path()),
+            avatar=owner_face or image_to_base64(self.logo_service.get_active_path()),
             title=info["title"],
             text=(
-                f"UP 主: {info['owner']['name']}<br>"
-                f"播放量: {info['stat']['view']}<br>"
-                f"点赞: {info['stat']['like']}<br>"
-                f"投币: {info['stat']['coin']}<br>"
+                f"UP 主: {owner['name']}<br>"
+                f"播放量: {stat['view']}<br>"
+                f"点赞: {stat['like']}<br>"
+                f"投币: {stat['coin']}<br>"
                 f"总共 {online['total']} 人正在观看"
             ),
             image_urls=[info["pic"]],
+            fans=follower if isinstance(follower, int) else None,
+            recommendation=recommendation.to_dict(),
         )
 
         img_path = await self.renderer.render_dynamic(

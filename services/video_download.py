@@ -4,7 +4,7 @@ from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, AsyncIterator
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 import aiohttp
@@ -19,19 +19,37 @@ from .video_delivery import deliver_qq
 QUALITY_IDS = {"360P": 16, "480P": 32, "720P": 64, "1080P": 80}
 
 
+class MediaDownloadError(ValueError):
+    """Fixed diagnostics only; never include signed URLs or cookies."""
+
+
+def _candidate_urls(track: dict[str, Any]) -> list[str]:
+    backups = track.get("backupUrl") or track.get("backup_url") or []
+    if not isinstance(backups, list):
+        backups = []
+    return list(
+        dict.fromkeys(
+            u
+            for u in [track.get("baseUrl") or track.get("base_url"), *backups]
+            if isinstance(u, str) and u
+        )
+    )
+
+
 def select_tracks(dash: dict[str, Any], quality: str) -> tuple[list[tuple[int, str]], str]:
     """Return one AVC URL per available quality, highest first, and shared AAC."""
     maximum = QUALITY_IDS[quality]
     videos = [
-        track for track in dash["video"]
-        if track["id"] in QUALITY_IDS.values() and track["id"] <= maximum
+        track
+        for track in dash["video"]
+        if track["id"] in QUALITY_IDS.values()
+        and track["id"] <= maximum
         and track.get("codecs", "").startswith("avc")
     ]
     audios = [
-        track for track in dash["audio"]
-        if track.get("codecs", "").startswith("mp4a")
+        track for track in dash["audio"] if track.get("codecs", "").startswith("mp4a")
     ]
-    if not videos:
+    if not videos or not audios:
         raise ValueError("No compatible video track")
     by_quality = {}
     for track in sorted(videos, key=lambda t: t.get("bandwidth", 0)):
@@ -41,37 +59,154 @@ def select_tracks(dash: dict[str, Any], quality: str) -> tuple[list[tuple[int, s
     return urls, audio.get("baseUrl") or audio["base_url"]
 
 
+def select_candidate_tracks(
+    dash: dict[str, Any], quality: str
+) -> tuple[list[tuple[int, list[str]]], list[str]]:
+    """Group AVC candidate URLs by quality; rank all AAC tracks and keep backups."""
+    maximum = QUALITY_IDS[quality]
+    groups: dict[int, list[str]] = {}
+    for track in sorted(
+        dash.get("video") or [], key=lambda t: t.get("bandwidth", 0), reverse=True
+    ):
+        q = track.get("id")
+        if (
+            q in QUALITY_IDS.values()
+            and q <= maximum
+            and track.get("codecs", "").startswith("avc")
+        ):
+            groups.setdefault(q, []).extend(_candidate_urls(track))
+    audio: list[str] = []
+    for track in sorted(
+        dash.get("audio") or [], key=lambda t: t.get("bandwidth", 0), reverse=True
+    ):
+        if track.get("codecs", "").startswith("mp4a"):
+            audio.extend(_candidate_urls(track))
+    videos = [
+        (q, list(dict.fromkeys(groups[q])))
+        for q in sorted(groups, reverse=True)
+        if groups[q]
+    ]
+    audio_urls = list(dict.fromkeys(audio))
+    if not videos or not audio_urls:
+        raise MediaDownloadError("no_compatible_tracks")
+    return videos, audio_urls
+
+
+def _valid_media_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        return (
+            parsed.scheme == "https"
+            and not parsed.username
+            and not parsed.password
+            and parsed.port in (None, 443)
+            and host.isascii()
+            and host.endswith((".bilivideo.com", ".bilivideo.cn", ".bilibili.com"))
+        )
+    except (ValueError, TypeError):
+        return False
+
+
 async def download_track(
     session: aiohttp.ClientSession, url: str, path: Path, budget: int, proxy: str
 ) -> int:
-    """Enforce the remaining byte budget even without Content-Length."""
-    parts = urlsplit(url)
-    if parts.scheme != "https" or not (parts.hostname or "").endswith(
-        (".bilivideo.com", ".bilivideo.cn", ".bilibili.com")
-    ):
-        raise ValueError("Unexpected media URL")
-    async with session.get(url, proxy=proxy or None, allow_redirects=False) as response:
-        if response.status != 200:
-            raise ValueError("Media request failed")
-        if (response.content_length or 0) > budget:
-            raise OverflowError
-        with path.open("wb") as output:
-            async for chunk in response.content.iter_chunked(256 * 1024):
-                budget -= len(chunk)
-                if budget < 0:
-                    raise OverflowError
-                output.write(chunk)
-    return budget
+    """Validate each HTTPS redirect and enforce remaining byte budget while streaming."""
+    for hop in range(4):
+        if not _valid_media_url(url):
+            raise MediaDownloadError(
+                "host_rejected" if hop == 0 else "redirect_rejected"
+            )
+        async with session.get(
+            url, proxy=proxy or None, allow_redirects=False
+        ) as response:
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.headers.get("Location")
+                if not location or hop == 3:
+                    raise MediaDownloadError("redirect_limit")
+                url = urljoin(url, location)
+                continue
+            if response.status != 200:
+                raise MediaDownloadError(f"http_{response.status}")
+            if (response.content_length or 0) > budget:
+                raise OverflowError
+            with path.open("wb") as output:
+                received = 0
+                async for chunk in response.content.iter_chunked(256 * 1024):
+                    budget -= len(chunk)
+                    if budget < 0:
+                        raise OverflowError
+                    output.write(chunk)
+                    received += len(chunk)
+            if not received:
+                raise MediaDownloadError("empty_track")
+            return budget
+    raise MediaDownloadError("redirect_limit")
+
+
+async def download_candidates(
+    session: aiohttp.ClientSession,
+    urls: list[str],
+    path: Path,
+    budget: int,
+    proxy: str,
+    trace: str = "",
+) -> int:
+    """Try trusted primary, backup, or alternate track URLs with bounded attempts."""
+    reasons: list[str] = []
+    overflow = False
+    prefix = f"[{trace}] " if trace else ""
+    for url in urls[:12]:
+        path.unlink(missing_ok=True)
+        try:
+            remaining = await download_track(session, url, path, budget, proxy)
+            if reasons:
+                logger.info(
+                    f"{prefix}媒体候选回退成功: " + ",".join(dict.fromkeys(reasons))
+                )
+            return remaining
+        except OverflowError:
+            overflow = True
+            reasons.append("size_limit")
+        except MediaDownloadError as exc:
+            reasons.append(str(exc))
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            reasons.append(type(exc).__name__)
+    path.unlink(missing_ok=True)
+    logger.info(f"{prefix}媒体候选均未成功: " + ",".join(dict.fromkeys(reasons)))
+    if overflow:
+        raise OverflowError
+    raise MediaDownloadError("all_candidates_failed")
 
 
 async def mux_tracks(ffmpeg: str, directory: Path) -> Path:
     output = directory / "video.mp4"
     process = await asyncio.create_subprocess_exec(
-        ffmpeg, "-nostdin", "-v", "error",
-        "-protocol_whitelist", "file", "-f", "mov", "-i", str(directory / "video.m4s"),
-        "-protocol_whitelist", "file", "-f", "mov", "-i", str(directory / "audio.m4s"),
-        "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
-        "-movflags", "+faststart", str(output),
+        ffmpeg,
+        "-nostdin",
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "mov",
+        "-i",
+        str(directory / "video.m4s"),
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "mov",
+        "-i",
+        str(directory / "audio.m4s"),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-c",
+        "copy",
+        "-movflags",
+        "+faststart",
+        str(output),
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
@@ -109,8 +244,12 @@ class VideoDownloadService:
         return []
 
     async def send_with_card(
-        self, event: AstrMessageEvent, client: BiliClient, bvid: str,
-        info: dict[str, Any], card: MessageChain,
+        self,
+        event: AstrMessageEvent,
+        client: BiliClient,
+        bvid: str,
+        info: dict[str, Any],
+        card: MessageChain,
     ) -> None:
         forward = self.should_forward(event)
         if not forward:
@@ -132,40 +271,69 @@ class VideoDownloadService:
 
     @asynccontextmanager
     async def _temporary_video(
-        self, client: BiliClient, bvid: str, info: dict[str, Any], trace: str,
+        self, client: BiliClient, bvid: str, info: dict[str, Any], trace: str
     ) -> AsyncIterator[Video | None]:
         with ExitStack() as stack:
             video = None
             try:
                 directory = stack.enter_context(TemporaryDirectory(prefix="astrbot-bili-"))
-                video = await self._download(client, bvid, info, Path(directory), trace)
+                video = await asyncio.wait_for(
+                    self._download(client, bvid, info, Path(directory), trace),
+                    timeout=240,
+                )
             except OverflowError:
-                logger.info("视频大小超限，跳过视频")
+                logger.info(f"[{trace}] 视频大小超限，跳过视频")
+            except MediaDownloadError as exc:
+                logger.warning(f"[{trace}] 下载视频失败 ({exc})")
             except Exception as exc:
                 # Avoid logging signed CDN URLs.
-                logger.warning(f"下载视频失败 ({type(exc).__name__})")
+                logger.warning(f"[{trace}] 下载视频失败 ({type(exc).__name__})")
             yield video
 
     async def _download(
-        self, client: BiliClient, bvid: str, info: dict[str, Any], directory: Path, trace: str,
+        self,
+        client: BiliClient,
+        bvid: str,
+        info: dict[str, Any],
+        directory: Path,
+        trace: str,
+    ) -> Video | None:
+        # A fresh playurl can choose a different CDN. Retry once, not on size limit.
+        try:
+            return await self._download_once(client, bvid, info, directory, trace)
+        except MediaDownloadError as exc:
+            if str(exc) not in ("all_candidates_failed", "all_video_qualities_failed"):
+                raise
+            for name in ("audio.m4s", "video.m4s", "video.mp4"):
+                (directory / name).unlink(missing_ok=True)
+            logger.info(f"[{trace}] 媒体地址均不可用，重新获取一次DASH")
+            return await self._download_once(client, bvid, info, directory, trace)
+
+    async def _download_once(
+        self,
+        client: BiliClient,
+        bvid: str,
+        info: dict[str, Any],
+        directory: Path,
+        trace: str,
     ) -> Video | None:
         duration = int(info["duration"])
         limit = int(self.config.get("video_max_duration", 600))
         budget = int(self.config.get("video_max_size_mb", 100)) * 1024 * 1024
         if not 0 < duration <= limit or budget <= 0:
-            logger.info("视频时长超限或限制无效，跳过视频")
-            return
+            logger.info(f"[{trace}] 视频时长超限或限制无效，跳过视频")
+            return None
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
-            logger.warning("找不到 FFmpeg，跳过视频")
-            return
+            logger.warning(f"[{trace}] 找不到 FFmpeg，跳过视频")
+            return None
         streams = await asyncio.wait_for(
             client.get_video_streams(bvid, int(info["cid"])), timeout=30
         )
         if streams.get("timelength", 0) > limit * 1000:
-            return
+            return None
         quality = self.config.get("video_quality", "720P")
-        videos, audio = select_tracks(streams["dash"], quality)
+        videos, audio = select_candidate_tracks(streams["dash"], quality)
         if not self.config.get("video_smart_send", True):
             videos = videos[:1]
         headers = {
@@ -175,19 +343,28 @@ class VideoDownloadService:
         async with aiohttp.ClientSession(
             headers=headers, timeout=aiohttp.ClientTimeout(total=180, sock_read=30)
         ) as session:
-            remaining = await download_track(
-                session, audio, directory / "audio.m4s", budget, client.proxy
+            remaining = await download_candidates(
+                session, audio, directory / "audio.m4s", budget, client.proxy, trace
             )
             if remaining <= 0:
                 raise OverflowError
-            for quality_id, video in videos:
+            over_limit = False
+            for quality_id, video_urls in videos:
                 label = next(k for k, v in QUALITY_IDS.items() if v == quality_id)
                 logger.info(f"[{trace}] 尝试下载 {label}")
                 try:
-                    await download_track(
-                        session, video, directory / "video.m4s", remaining, client.proxy
+                    await download_candidates(
+                        session,
+                        video_urls,
+                        directory / "video.m4s",
+                        remaining,
+                        client.proxy,
+                        trace,
                     )
                 except OverflowError:
+                    over_limit = True
+                    continue
+                except MediaDownloadError:
                     continue
                 output = await mux_tracks(ffmpeg, directory)
                 size = output.stat().st_size
@@ -198,4 +375,7 @@ class VideoDownloadService:
                     return Video.fromFileSystem(str(output))
                 # FFmpeg must not encounter an existing output on the next attempt.
                 output.unlink()
-        raise OverflowError
+                over_limit = True
+        if over_limit:
+            raise OverflowError
+        raise MediaDownloadError("all_video_qualities_failed")

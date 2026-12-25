@@ -35,7 +35,7 @@ def image_to_base64(image_source, mime_type: str = "image/png") -> str:
     return f"data:{mime_type};base64,{base64_str}"
 
 
-def create_qrcode(url):
+def create_qrcode(url, fill_color: str = "#fb7299"):
     if not is_valid_url(url):
         return ""
     qr = qrcode.QRCode(
@@ -46,7 +46,7 @@ def create_qrcode(url):
     )
     qr.add_data(url)
     qr.make(fit=True)
-    qr_image = qr.make_image(fill_color="#fb7299", back_color="white")
+    qr_image = qr.make_image(fill_color=fill_color, back_color="white")
     url = image_to_base64(qr_image)
     return url
 

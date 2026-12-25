@@ -97,6 +97,8 @@ class RenderPayload:
     uid: str = ""
     banner: str = ""
     forward: Optional[ForwardPayload] = None
+    fans: Optional[int] = None
+    recommendation: Optional[Dict[str, Any]] = None
 
     @classmethod
     def from_dict(cls, raw: Optional[Dict[str, Any]]) -> "RenderPayload":
@@ -108,6 +110,12 @@ class RenderPayload:
             if isinstance(forward_raw, dict)
             else None
         )
+        rec_raw = raw.get("recommendation")
+        recommendation = dict(rec_raw) if isinstance(rec_raw, dict) else None
+        raw_fans = raw.get("fans")
+        fans = _to_int(raw_fans, default=-1) if raw_fans is not None else None
+        if fans is not None and fans < 0:
+            fans = None
         return cls(
             name=str(raw.get("name", "") or ""),
             avatar=str(raw.get("avatar", "") or ""),
@@ -122,6 +130,8 @@ class RenderPayload:
             uid=str(raw.get("uid", "") or ""),
             banner=str(raw.get("banner", "") or ""),
             forward=forward_payload,
+            fans=fans,
+            recommendation=recommendation,
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -141,6 +151,10 @@ class RenderPayload:
         }
         if self.forward:
             payload["forward"] = self.forward.to_dict()
+        if self.fans is not None:
+            payload["fans"] = self.fans
+        if self.recommendation:
+            payload["recommendation"] = dict(self.recommendation)
         return payload
 
     def to_template_context(self) -> Dict[str, Any]:

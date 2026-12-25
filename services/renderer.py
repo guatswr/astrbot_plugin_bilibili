@@ -9,6 +9,7 @@ from astrbot.api.all import Star
 from astrbot.api.star import StarTools
 
 from ..core.constant import (
+    ATRI_CHIBI_PATH,
     BANNER_PATH,
     CARD_TEMPLATES,
     DEFAULT_TEMPLATE,
@@ -51,6 +52,7 @@ class Renderer:
             StarTools.get_data_dir(plugin_name="astrbot_plugin_bilibili")
         ).resolve()
         self._atri_banner_cache: Dict[str, str] = {}
+        self._atri_chibi_cache: str | None = None
         self._bot_avatar_cache: Dict[str, str] = {}
         # 预加载所有模板
         self._templates: Dict[str, str] = {}
@@ -96,6 +98,20 @@ class Renderer:
             except (OSError, ValueError) as exc:
                 logger.warning(f"读取 ATRI 顶部图片失败 ({raw_path}): {exc}")
         return ""
+
+    def _get_atri_chibi(self) -> str:
+        """读取内置 ATRI Q 版形象并转为 Base64 Data URI。"""
+        if self._atri_chibi_cache is None:
+            try:
+                self._atri_chibi_cache = (
+                    image_to_base64(ATRI_CHIBI_PATH)
+                    if os.path.isfile(ATRI_CHIBI_PATH)
+                    else ""
+                )
+            except OSError as exc:
+                logger.warning(f"读取 ATRI Q 版素材失败: {exc}")
+                self._atri_chibi_cache = ""
+        return self._atri_chibi_cache
 
     @property
     def _bot_avatar_fallback(self) -> str:
@@ -207,6 +223,11 @@ class Renderer:
                 platform_id = umo.split(":", 1)[0]
             context["bot_avatar"] = await self._get_bot_qq_avatar(platform_id)
             context["atri_banner"] = self._get_atri_banner()
+            context["atri_chibi"] = self._get_atri_chibi()
+            if context.get("url") and context.get("qrcode"):
+                context["qrcode"] = create_qrcode(
+                    context["url"], fill_color="#183ea8"
+                )
         render_kwargs = {}
         if umo is not None and "umo" in signature(self.star.html_render).parameters:
             render_kwargs["umo"] = umo
