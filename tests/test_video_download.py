@@ -163,7 +163,8 @@ class VideoTests(IsolatedAsyncioTestCase):
         extras = {}
         self.event.get_extra.side_effect = extras.get
         self.event.set_extra.side_effect = extras.__setitem__
-        self.info.update(aid=42, title="Video", owner={"name": "UP"}, pic="cover",
+        self.info.update(aid=42, title="限时优惠，到手价", desc="点击链接购买",
+                         owner={"name": "UP"}, pic="cover",
                          stat={"view": 1, "like": 1, "coin": 1})
         self.client.get_video_info = AsyncMock(
             return_value={"info": self.info, "online": {"total": 1}}
@@ -188,9 +189,17 @@ class VideoTests(IsolatedAsyncioTestCase):
         self.event.send.assert_awaited_once()
         self.client.get_hot_comments.assert_awaited_once_with(42, 3)
         parts = [m["data"]["content"] for m in messages]
-        self.assertEqual([p[0]["type"] for p in parts], ["image", "video", "text", "text"])
+        self.assertEqual([p[0]["type"] for p in parts], ["image", "video"] + ["text"] * 4)
         self.assertIn("BVtest", parts[0][1]["data"]["text"])
-        self.assertEqual(parts[2][0]["data"]["text"], "first")
+        summary, first, second, detail = [p[0]["data"]["text"] for p in parts[2:]]
+        card = plugin.renderer.render_dynamic.await_args.args[0]
+        self.assertEqual(summary, "观察中｜" + card.recommendation["comment"])
+        self.assertGreater(card.recommendation["marketing_probability"], 0.65)
+        self.assertIn("营销号风格", card.text)
+        self.assertIn("引导下单", detail)
+        self.assertEqual((first, second), ("first", "second"))
+        self.assertIn("亚托莉推荐力", detail)
+        self.assertIn(card.recommendation["score_text"], detail)
 
     async def test_over_limit_still_forwards_card_on_comment_failure(self) -> None:
         self.event.get_platform_name.return_value = "aiocqhttp"

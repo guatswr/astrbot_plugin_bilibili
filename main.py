@@ -709,7 +709,15 @@ class Main(Star):
             follower=follower if isinstance(follower, int) else None,
             tid=info.get("tid"),
             tname=info.get("tname") or info.get("tname_v2"),
+            pubdate=info.get("pubdate"),
+            bvid=bvid,
+            title=info.get("title"),
+            description=info.get("desc"),
         )
+        marketing = recommendation.marketing
+        marketing_note = ""
+        if marketing.probability is not None and marketing.probability >= 0.65:
+            marketing_note = "<br>" + marketing.format_line()
         payload = RenderPayload(
             uid=owner_uid,
             name="AstrBot",
@@ -720,7 +728,7 @@ class Main(Star):
                 f"播放量: {stat['view']}<br>"
                 f"点赞: {stat['like']}<br>"
                 f"投币: {stat['coin']}<br>"
-                f"总共 {online['total']} 人正在观看"
+                f"总共 {online['total']} 人正在观看{marketing_note}"
             ),
             image_urls=[info["pic"]],
             fans=follower if isinstance(follower, int) else None,

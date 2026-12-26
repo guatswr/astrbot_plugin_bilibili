@@ -1,4 +1,6 @@
 __pycache__
 .vscode
-tests
+tests/*
+!tests/test_video_score.py
+/data/
 docs/
